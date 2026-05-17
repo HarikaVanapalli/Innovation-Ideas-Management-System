@@ -1,0 +1,24 @@
+# Node environment
+frontend/node_modules/
+frontend/dist/
+frontend/npm-debug.log*
+
+# Python environment
+backend/__pycache__/
+backend/*.py[cod]
+backend/*$py.class
+backend/.pytest_cache/
+backend/venv/
+backend/env/
+
+# Databases and Local Logs
+backend/innovation.db
+backend/notifications_log.txt
+*.db
+*.log
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
