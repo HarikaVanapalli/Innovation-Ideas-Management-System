@@ -9,9 +9,9 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - db_data:/app
+      - db_data:/app/db
     environment:
-      - DATABASE_URL=sqlite:///./innovation.db
+      - DATABASE_URL=sqlite:////app/db/innovation.db
     restart: always
 
   frontend:
