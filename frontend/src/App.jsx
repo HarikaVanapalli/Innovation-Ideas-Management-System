@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Lightbulb, LayoutDashboard, PlusCircle, ShieldAlert, Bell, 
   MessageSquareCode, LogOut, User, Search, Filter, Calendar, 
-  ArrowLeft, CheckCircle, XCircle, Clock, Users, Send, AlertTriangle, RefreshCw
+  ArrowLeft, CheckCircle, XCircle, Clock, Users, Send, AlertTriangle, RefreshCw,
+  Lock, Unlock
 } from 'lucide-react';
 
 export default function App() {
@@ -17,6 +18,11 @@ export default function App() {
   const [loginEmail, setLoginEmail] = useState('');
   const [loginName, setLoginName] = useState('');
   const [loginRole, setLoginRole] = useState('regular');
+  const [loginDomain, setLoginDomain] = useState('DevOps');
+
+  // Onboarding screen state
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [onboardingStep, setOnboardingStep] = useState(1);
 
   // --- CORE UI LAYOUT STATE ---
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -41,6 +47,16 @@ export default function App() {
   const [formAbstract, setFormAbstract] = useState('');
   const [formDesc, setFormDesc] = useState('');
   const [formCategory, setFormCategory] = useState('Process Improvement');
+  const [formContribution, setFormContribution] = useState('Individual');
+  const [formTeamName, setFormTeamName] = useState('');
+  const [formDomainTag, setFormDomainTag] = useState('DevOps');
+  const [formJustification, setFormJustification] = useState('');
+
+  // Abstract Submission Tab Form States
+  const [abstractIdeaId, setAbstractIdeaId] = useState('');
+  const [abstractFileName, setAbstractFileName] = useState('');
+  const [abstractFeedbackMessage, setAbstractFeedbackMessage] = useState('');
+  const [abstractReviewFeedback, setAbstractReviewFeedback] = useState('');
   
   // Duplicate check warning state
   const [duplicateWarning, setDuplicateWarning] = useState(null);
@@ -86,6 +102,11 @@ export default function App() {
       if (filterSearch) queryParams.push(`search=${encodeURIComponent(filterSearch)}`);
       if (filterOwner) queryParams.push(`owner_id=${encodeURIComponent(filterOwner)}`);
       
+      if (currentUser?.role === 'reviewer') {
+        queryParams.push(`role=reviewer`);
+        queryParams.push(`reviewer_id=${encodeURIComponent(currentUser.employee_id)}`);
+      }
+      
       const ideasRes = await fetch(getApiUrl(`/api/ideas${queryParams.length > 0 ? '?' + queryParams.join('&') : ''}`));
       if (ideasRes.ok) {
         const ideasData = await ideasRes.json();
@@ -113,7 +134,11 @@ export default function App() {
   const fetchIdeaDetail = async (id) => {
     if (!id) return;
     try {
-      const res = await fetch(getApiUrl(`/api/ideas/${id}`));
+      let detailUrl = `/api/ideas/${id}`;
+      if (currentUser?.role === 'reviewer') {
+        detailUrl += `?role=reviewer`;
+      }
+      const res = await fetch(getApiUrl(detailUrl));
       if (res.ok) {
         const data = await res.json();
         setIdeaDetail(data);
@@ -157,7 +182,8 @@ export default function App() {
           employee_id: loginId,
           email: loginEmail,
           name: loginName,
-          role: loginRole
+          role: loginRole,
+          domain: loginDomain
         })
       });
 
@@ -165,10 +191,34 @@ export default function App() {
         const userData = await res.json();
         setCurrentUser(userData);
         localStorage.setItem('user', JSON.stringify(userData));
+        if (userData.is_first_login) {
+          setShowOnboarding(true);
+          setOnboardingStep(1);
+        }
       }
     } catch (err) {
       alert("Backend connection failed! Ensure FastAPI container is running.");
       console.error("Login failure:", err);
+    }
+  };
+
+  // Onboarding dismissing Action
+  const handleDismissOnboarding = async () => {
+    try {
+      const res = await fetch(getApiUrl('/api/auth/dismiss-onboarding'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ employee_id: currentUser.employee_id })
+      });
+      if (res.ok) {
+        setShowOnboarding(false);
+        const updated = { ...currentUser, is_first_login: false };
+        setCurrentUser(updated);
+        localStorage.setItem('user', JSON.stringify(updated));
+      }
+    } catch (err) {
+      console.error("Error dismissing onboarding:", err);
+      setShowOnboarding(false);
     }
   };
 
@@ -195,7 +245,11 @@ export default function App() {
           abstract: formAbstract,
           description: formDesc,
           category: formCategory,
-          force_submit: force
+          contribution_type: formContribution,
+          team_name: formContribution === 'Team' ? formTeamName : null,
+          domain_tag: formDomainTag,
+          force_submit: force,
+          justification: formJustification || null
         })
       });
 
@@ -209,6 +263,10 @@ export default function App() {
           setFormTitle('');
           setFormAbstract('');
           setFormDesc('');
+          setFormContribution('Individual');
+          setFormTeamName('');
+          setFormDomainTag('DevOps');
+          setFormJustification('');
           setDuplicateWarning(null);
           setActiveTab('dashboard');
           fetchIdeasAndStats();
@@ -216,6 +274,60 @@ export default function App() {
       }
     } catch (err) {
       console.error("Submit failure:", err);
+    }
+  };
+
+  // Abstract Submission Action
+  const handleAbstractSubmit = async (e) => {
+    e.preventDefault();
+    if (!abstractIdeaId || !abstractFileName) return;
+
+    try {
+      const res = await fetch(getApiUrl(`/api/ideas/${abstractIdeaId}/abstract?file_name=${encodeURIComponent(abstractFileName)}`), {
+        method: 'POST'
+      });
+
+      if (res.ok) {
+        setAbstractFeedbackMessage(`Abstract document "${abstractFileName}" uploaded successfully! Under Review.`);
+        setAbstractFileName('');
+        setAbstractIdeaId('');
+        fetchIdeasAndStats();
+        setTimeout(() => {
+          setAbstractFeedbackMessage('');
+          setActiveTab('dashboard');
+        }, 3000);
+      } else {
+        const errData = await res.json();
+        alert(errData.detail || "Failed to upload abstract.");
+      }
+    } catch (err) {
+      console.error("Abstract upload failed:", err);
+    }
+  };
+
+  // Abstract Review evaluation Action
+  const handleAbstractReview = async (status) => {
+    if (!selectedIdeaId) return;
+
+    try {
+      const res = await fetch(getApiUrl(`/api/ideas/${selectedIdeaId}/abstract/review`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: status,
+          changed_by: currentUser.employee_id,
+          feedback: abstractReviewFeedback || undefined
+        })
+      });
+
+      if (res.ok) {
+        setAbstractReviewFeedback('');
+        fetchIdeaDetail(selectedIdeaId);
+        fetchIdeasAndStats();
+        alert(`Abstract ${status === 'Approved' ? 'Approved' : 'Rejected'} successfully!`);
+      }
+    } catch (err) {
+      console.error("Abstract review failed:", err);
     }
   };
 
@@ -390,6 +502,16 @@ export default function App() {
               </select>
             </div>
 
+            <div className="form-group" style={{ textAlign: 'left' }}>
+              <label>Department Domain Focus</label>
+              <select value={loginDomain} onChange={(e) => setLoginDomain(e.target.value)}>
+                <option value="DevOps">DevOps Systems</option>
+                <option value="Pega">Pega Automation</option>
+                <option value="Data Science">Data Science / ML</option>
+                <option value="Cloud">Cloud Infrastructure</option>
+              </select>
+            </div>
+
             <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: '1rem' }}>
               Access Innovation Portal
             </button>
@@ -400,8 +522,87 @@ export default function App() {
   }
 
   // --- CORE PORTAL DASHBOARD MAIN LAYOUT ---
+  const hasApprovedIdea = ideas.some(
+    idea => idea.owner_id === currentUser.employee_id && 
+    (idea.status === 'Approved' || idea.status === 'In Progress' || idea.status === 'Under Review' || idea.status === 'Completed')
+  );
+
   return (
     <div className="app-container">
+
+      {/* GLOWING welcome modal/onboarding tour overlay */}
+      {showOnboarding && (
+        <div className="onboarding-overlay">
+          <div className="glass-panel onboarding-card">
+            <div className="onboarding-progress-dots">
+              <span className={`dot ${onboardingStep === 1 ? 'active' : ''}`} />
+              <span className={`dot ${onboardingStep === 2 ? 'active' : ''}`} />
+              <span className={`dot ${onboardingStep === 3 ? 'active' : ''}`} />
+            </div>
+
+            <h2 className="onboarding-title flex-align">
+              <Lightbulb className="logo-icon text-success" size={24} style={{ animation: 'bounce 2s infinite' }} />
+              <span>Welcome to Innovation Hub, {currentUser.name}!</span>
+            </h2>
+
+            {onboardingStep === 1 && (
+              <div className="onboarding-step-body">
+                <h3>💡 Step 1: Brainstorm & Submit Ideas</h3>
+                <p>
+                  Got an innovation idea? Share it on the **Submit Idea** portal. The smart TF-IDF Cosine similarity engine automatically screens submissions in real-time to prevent duplicates!
+                </p>
+                <div className="onboarding-illustration">
+                  <div className="illustration-bubble">Preventing duplicate ideas... Done!</div>
+                </div>
+              </div>
+            )}
+
+            {onboardingStep === 2 && (
+              <div className="onboarding-step-body">
+                <h3>🛡️ Step 2: Auto Domain Routing & Double-Blind Review</h3>
+                <p>
+                  Your ideas are tagged by Domain (e.g., DevOps, Pega, Data Science) and auto-routed to matched expert Approvers. Our **Double-Blind Desk** strips all personal identifiers to ensure a 100% unbiased review!
+                </p>
+                <div className="onboarding-illustration">
+                  <div className="illustration-bubble reviewer">Reviewing DevOps idea (Anonymous)</div>
+                </div>
+              </div>
+            )}
+
+            {onboardingStep === 3 && (
+              <div className="onboarding-step-body">
+                <h3>📄 Step 3: Abstract Upload & Implementation</h3>
+                <p>
+                  Once approved, the **Submit Abstract** tab unlocks! Upload your PDF/DOCX documentation to undergo abstract validation, transitioning your idea to **In Progress** for implementation!
+                </p>
+                <div className="onboarding-illustration">
+                  <div className="illustration-bubble success">Abstract approved! Good luck implementing!</div>
+                </div>
+              </div>
+            )}
+
+            <div className="onboarding-nav-row flex-between">
+              {onboardingStep > 1 ? (
+                <button className="btn btn-secondary" onClick={() => setOnboardingStep(prev => prev - 1)}>
+                  Back
+                </button>
+              ) : (
+                <div />
+              )}
+
+              {onboardingStep < 3 ? (
+                <button className="btn btn-primary" onClick={() => setOnboardingStep(prev => prev + 1)}>
+                  Next Step
+                </button>
+              ) : (
+                <button className="btn btn-primary btn-success flex-align" onClick={handleDismissOnboarding}>
+                  <span>Get Started!</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
       
       {/* 1. LEFT NAVIGATION SIDEBAR */}
       <aside className="sidebar">
@@ -426,6 +627,27 @@ export default function App() {
             >
               <PlusCircle className="nav-icon" />
               <span>Submit Idea</span>
+            </li>
+
+            <li 
+              className={`nav-item ${activeTab === 'abstract' ? 'active' : ''} ${(!hasApprovedIdea && currentUser.role === 'regular') ? 'disabled-gated' : ''}`}
+              onClick={() => { 
+                if (!hasApprovedIdea && currentUser.role === 'regular') {
+                  alert("🔐 Gated feature: The 'Submit Abstract' panel unlocks automatically once one of your ideas is reviewed and marked 'Approved'!");
+                  return;
+                }
+                setActiveTab('abstract'); 
+                setDuplicateWarning(null); 
+              }}
+              title={(!hasApprovedIdea && currentUser.role === 'regular') ? "Gated: Unlocks when you have an Approved Idea" : "Submit abstract file"}
+              style={(!hasApprovedIdea && currentUser.role === 'regular') ? { opacity: 0.5 } : {}}
+            >
+              {(!hasApprovedIdea && currentUser.role === 'regular') ? (
+                <Lock className="nav-icon text-muted" size={18} />
+              ) : (
+                <Unlock className="nav-icon text-success" size={18} />
+              )}
+              <span>Submit Abstract</span>
             </li>
             
             {(currentUser.role === 'reviewer' || currentUser.role === 'admin') && (
@@ -709,28 +931,28 @@ export default function App() {
 
             {/* DUPLICATE WARNING CONSOLE WIZARD */}
             {duplicateWarning && (
-              <div className="duplicate-warning-box">
-                <div className="warning-header">
-                  <AlertTriangle size={24} />
+              <div className="duplicate-warning-box" style={{ background: 'rgba(239, 68, 68, 0.05)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: '12px', padding: '1.5rem', marginBottom: '2rem' }}>
+                <div className="warning-header" style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginBottom: '1.5rem', color: '#f87171' }}>
+                  <AlertTriangle size={28} className="animate-pulse" />
                   <div>
-                    <h3 style={{ fontSize: '1.15rem' }}>Possible Duplicate Detected!</h3>
-                    <p style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
-                      The TF-IDF engine found matches exceeding the 75% similarity threshold.
+                    <h3 style={{ fontSize: '1.25rem', fontWeight: 'bold' }}>Possible Duplicate Detected!</h3>
+                    <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                      The TF-IDF similarity scanner found active submissions exceeding the 75% concept matching threshold.
                     </p>
                   </div>
                 </div>
 
-                <div className="mb-4">
+                <div className="mb-4" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                   {duplicateWarning.similar_ideas.map((match) => (
-                    <div key={match.id} className="duplicate-card-item">
+                    <div key={match.id} className="duplicate-card-item" style={{ background: 'rgba(3, 7, 18, 0.6)', border: '1px solid var(--glass-border)', padding: '1rem', borderRadius: '8px' }}>
                       <div className="flex-between font-bold" style={{ marginBottom: '0.25rem' }}>
-                        <span style={{ fontSize: '0.95rem' }}>{match.title}</span>
-                        <span className="text-danger" style={{ fontSize: '0.85rem' }}>Match Confidence: {int(match.score * 100)}%</span>
+                        <span style={{ fontSize: '1rem', color: 'var(--text-primary)' }}>{match.title}</span>
+                        <span className="text-danger" style={{ fontSize: '0.85rem', fontWeight: 600 }}>Match Confidence: {int(match.score * 100)}%</span>
                       </div>
                       <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
-                        Owner: `{match.owner_id}` | Status: <span style={{ fontWeight: 600 }}>{match.status}</span>
+                        Category: <span style={{ fontWeight: 600 }}>{match.category}</span> | Status: <span style={{ fontWeight: 600, color: '#f87171' }}>{match.status}</span>
                       </p>
-                      <p style={{ fontSize: '0.8rem', fontStyle: 'italic' }}>"{match.abstract}"</p>
+                      <p style={{ fontSize: '0.85rem', fontStyle: 'italic', color: 'var(--text-muted)' }}>"{match.abstract}"</p>
                       
                       <div className="mt-4">
                         <button 
@@ -746,8 +968,26 @@ export default function App() {
                   ))}
                 </div>
 
+                <div className="form-group mb-4" style={{ textAlign: 'left' }}>
+                  <label style={{ fontWeight: 'bold', color: 'var(--text-primary)', display: 'block', marginBottom: '0.5rem' }}>
+                    Why is your idea unique/different? (Mandatory justification to proceed)
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="E.g., This project targets DevOps integrations specifically, leveraging local custom stems instead of standard heavy cloud wrappers..."
+                    value={formJustification}
+                    onChange={(e) => setFormJustification(e.target.value)}
+                    required
+                  />
+                </div>
+
                 <div className="button-row">
-                  <button onClick={() => handleIdeaSubmit(null, true)} className="btn btn-danger flex-align">
+                  <button 
+                    onClick={() => handleIdeaSubmit(null, true)} 
+                    className="btn btn-danger flex-align" 
+                    disabled={!formJustification.trim()}
+                    style={!formJustification.trim() ? { opacity: 0.5, cursor: 'not-allowed' } : {}}
+                  >
                     <span>Force Submit Anyway</span>
                   </button>
                   
@@ -798,8 +1038,39 @@ export default function App() {
                   <select value={formCategory} onChange={(e) => setFormCategory(e.target.value)}>
                     <option value="Process Improvement">Process Improvement</option>
                     <option value="Customer Experience">Customer Experience</option>
-                    <option value="AI">AI</option>
-                    <option value="General">General</option>
+                    <option value="AI">AI Innovation</option>
+                    <option value="General">General Business</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label>Contribution Structure</label>
+                  <select value={formContribution} onChange={(e) => setFormContribution(e.target.value)}>
+                    <option value="Individual">Individual Contribution</option>
+                    <option value="Team">Team Collaboration</option>
+                  </select>
+                </div>
+
+                {formContribution === 'Team' && (
+                  <div className="form-group" style={{ animation: 'fadeIn 0.3s ease-out' }}>
+                    <label>Team Name</label>
+                    <input 
+                      type="text" 
+                      placeholder="E.g., Squad Orion Cloud Integration" 
+                      value={formTeamName}
+                      onChange={(e) => setFormTeamName(e.target.value)}
+                      required
+                    />
+                  </div>
+                )}
+
+                <div className="form-group">
+                  <label>Target Reviewer Domain Focus (Auto-Routing Tag)</label>
+                  <select value={formDomainTag} onChange={(e) => setFormDomainTag(e.target.value)}>
+                    <option value="DevOps">DevOps Systems</option>
+                    <option value="Pega">Pega Automation</option>
+                    <option value="Data Science">Data Science / ML</option>
+                    <option value="Cloud">Cloud Infrastructure</option>
                   </select>
                 </div>
 
@@ -852,7 +1123,9 @@ export default function App() {
                               <div style={{ fontWeight: 700 }}>{idea.title}</div>
                               <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>{idea.abstract}</div>
                             </td>
-                            <td>{idea.owner_id}</td>
+                            <td>
+                              <span className="text-muted" style={{ fontStyle: 'italic', fontSize: '0.85rem' }}>Anonymous Creator</span>
+                            </td>
                             <td>
                               <span className={`status-badge ${idea.status === 'New / Submitted' ? 'new' : 'review'}`}>
                                 {idea.status}
@@ -875,6 +1148,79 @@ export default function App() {
                 )}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* TAB: SUBMIT ABSTRACT TAB */}
+        {activeTab === 'abstract' && (
+          <div style={{ maxWidth: '800px', margin: '0 auto' }}>
+            <div className="page-header">
+              <h1 className="page-title">Submit Abstract Document</h1>
+              <p className="page-subtitle">Upload abstract files (PDF/DOCX/TXT) for your Approved ideas to unlock implementation phase.</p>
+            </div>
+
+            {abstractFeedbackMessage && (
+              <div className="notification-alert-card stalled" style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', color: '#34d399', marginBottom: '1.5rem', padding: '1rem', borderRadius: '12px' }}>
+                <p style={{ fontWeight: 'bold' }}>🎉 Success!</p>
+                <p>{abstractFeedbackMessage}</p>
+              </div>
+            )}
+
+            <form onSubmit={handleAbstractSubmit} className="glass-panel">
+              <div className="form-group">
+                <label>Select Approved Idea</label>
+                <select 
+                  value={abstractIdeaId} 
+                  onChange={(e) => setAbstractIdeaId(e.target.value)} 
+                  required
+                >
+                  <option value="">-- Choose an Approved Idea --</option>
+                  {ideas
+                    .filter(idea => idea.owner_id === currentUser.employee_id && idea.status === 'Approved')
+                    .map(idea => (
+                      <option key={idea.id} value={idea.id}>
+                        {idea.title} (ID: {idea.id})
+                      </option>
+                    ))
+                  }
+                </select>
+                {ideas.filter(idea => idea.owner_id === currentUser.employee_id && idea.status === 'Approved').length === 0 && (
+                  <p className="text-muted" style={{ fontSize: '0.8rem', marginTop: '0.5rem', color: '#f87171' }}>
+                    ⚠️ You do not have any Ideas in "Approved" state right now.
+                  </p>
+                )}
+              </div>
+
+              <div className="form-group">
+                <label>Mock Document Upload (Select File)</label>
+                <select 
+                  value={abstractFileName} 
+                  onChange={(e) => setAbstractFileName(e.target.value)}
+                  required
+                >
+                  <option value="">-- Choose File Type Simulation --</option>
+                  <option value="detailed_abstract_architecture.pdf">detailed_abstract_architecture.pdf</option>
+                  <option value="innovation_technical_whitepaper.docx">innovation_technical_whitepaper.docx</option>
+                  <option value="implementation_roadmap.txt">implementation_roadmap.txt</option>
+                </select>
+              </div>
+
+              <div className="button-row">
+                <button 
+                  type="submit" 
+                  className="btn btn-primary flex-align"
+                  disabled={!abstractIdeaId || !abstractFileName}
+                  style={(!abstractIdeaId || !abstractFileName) ? { opacity: 0.5, cursor: 'not-allowed' } : {}}
+                >
+                  <PlusCircle size={16} />
+                  <span>Submit Abstract File</span>
+                </button>
+                
+                <button type="button" onClick={() => { setActiveTab('dashboard'); }} className="btn btn-secondary">
+                  <span>Cancel</span>
+                </button>
+              </div>
+            </form>
           </div>
         )}
 
@@ -918,6 +1264,8 @@ export default function App() {
                 {ideaDetail.reviewer_id && (
                   <div>Assigned Reviewer: <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{ideaDetail.reviewer_id}</span></div>
                 )}
+                <div>Contribution Structure: <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{ideaDetail.contribution_type === 'Team' ? `Team (${ideaDetail.team_name})` : 'Individual'}</span></div>
+                <div>Domain Filter: <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{ideaDetail.domain_tag || 'General'}</span></div>
                 <div>Submitted: <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{new Date(ideaDetail.created_at).toLocaleString()}</span></div>
                 <div>Last Active: <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{new Date(ideaDetail.updated_at).toLocaleString()}</span></div>
               </div>
@@ -965,6 +1313,64 @@ export default function App() {
                 </div>
               )}
             </div>
+
+            {/* C. Abstract Document Status & Review Desk */}
+            {ideaDetail.abstract_relation && (
+              <div className="glass-panel" style={{ marginTop: '2rem', border: '1px solid var(--glass-border-focus)' }}>
+                <h3 className="flex-align font-bold mb-4" style={{ color: 'var(--text-primary)' }}>
+                  <Users size={18} className="text-success" />
+                  <span>Abstract Evaluation Desk</span>
+                </h3>
+
+                <div style={{ background: 'rgba(3, 7, 18, 0.4)', padding: '1rem', borderRadius: '8px', border: '1px solid var(--glass-border)', marginBottom: '1rem' }}>
+                  <p style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                    📄 Document: <span style={{ fontStyle: 'italic' }}>{ideaDetail.abstract_relation.file_name}</span>
+                  </p>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: '0.25rem' }}>
+                    Submitted at: {new Date(ideaDetail.abstract_relation.submitted_at).toLocaleString()}
+                  </p>
+                  <p style={{ marginTop: '0.5rem', fontSize: '0.9rem' }}>
+                    Verification Audit Status: 
+                    <span className={`status-badge ${
+                      ideaDetail.abstract_relation.status === 'Pending' ? 'review' :
+                      ideaDetail.abstract_relation.status === 'Approved' ? 'approved' : 'rejected'
+                    }`} style={{ marginLeft: '0.5rem' }}>
+                      {ideaDetail.abstract_relation.status}
+                    </span>
+                  </p>
+                  {ideaDetail.abstract_relation.feedback && (
+                    <p style={{ color: '#f87171', fontSize: '0.85rem', fontStyle: 'italic', marginTop: '0.5rem' }}>
+                      Reviewer Feedback: "{ideaDetail.abstract_relation.feedback}"
+                    </p>
+                  )}
+                </div>
+
+                {/* Reviewer actions for Pending Abstract */}
+                {(currentUser.role === 'reviewer' || currentUser.role === 'admin') && ideaDetail.abstract_relation.status === 'Pending' && (
+                  <div style={{ marginTop: '1rem', borderTop: '1px solid var(--glass-border)', paddingTop: '1rem' }}>
+                    <h4 style={{ fontSize: '0.95rem', fontWeight: 600, marginBottom: '0.5rem' }}>Audit Submitted Abstract</h4>
+                    <div className="form-group">
+                      <textarea 
+                        rows={2} 
+                        placeholder="Provide abstract feedback or rejection reason..." 
+                        value={abstractReviewFeedback}
+                        onChange={(e) => setAbstractReviewFeedback(e.target.value)}
+                      />
+                    </div>
+                    <div className="button-row">
+                      <button onClick={() => handleAbstractReview('Approved')} className="btn btn-primary flex-align" style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}>
+                        <CheckCircle size={14} />
+                        <span>Approve Abstract</span>
+                      </button>
+                      <button onClick={() => handleAbstractReview('Rejected')} className="btn btn-danger flex-align" style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}>
+                        <XCircle size={14} />
+                        <span>Reject Abstract</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* B. Specialized Reviewer Console Overlay */}
             {(currentUser.role === 'reviewer' || currentUser.role === 'admin') && (

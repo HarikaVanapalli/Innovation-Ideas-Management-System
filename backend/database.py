@@ -1,6 +1,6 @@
 import os
 import datetime
-from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, ForeignKey
+from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, ForeignKey, Boolean
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 
@@ -23,6 +23,8 @@ class UserModel(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     name = Column(String, nullable=False)
     role = Column(String, default="regular")  # "regular", "reviewer", "admin"
+    domain = Column(String, default="DevOps")  # "DevOps", "Pega", "Data Science", "Cloud"
+    is_first_login = Column(Boolean, default=True)
 
     ideas = relationship("IdeaModel", back_populates="owner", foreign_keys="[IdeaModel.owner_id]")
     reviews = relationship("IdeaModel", back_populates="reviewer", foreign_keys="[IdeaModel.reviewer_id]")
@@ -35,10 +37,13 @@ class IdeaModel(Base):
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     title = Column(String, index=True, nullable=False)
-    abstract = Column(Text, nullable=False)
+    abstract = Column(Text, nullable=False)  # This will act as the idea summary/abstract text
     description = Column(Text, nullable=False)
-    status = Column(String, default="New / Submitted")  # "New / Submitted", "Under Review", "Approved", "Rejected", "In Progress", "Completed", "On Hold"
-    category = Column(String, default="Process Improvement")  # e.g., "Process Improvement", "Customer Experience", "AI"
+    status = Column(String, default="New / Submitted")  # "New / Submitted", "Under Review", "Approved", "Rejected", "In Progress", "Completed", "On Hold", "Duplicate"
+    category = Column(String, default="Process Improvement")
+    contribution_type = Column(String, default="Individual")  # "Individual", "Team"
+    team_name = Column(String, nullable=True)
+    domain_tag = Column(String, default="DevOps")  # "DevOps", "Pega", "Data Science", "Cloud"
     owner_id = Column(String, ForeignKey("users.employee_id"), nullable=False)
     reviewer_id = Column(String, ForeignKey("users.employee_id"), nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
@@ -48,6 +53,22 @@ class IdeaModel(Base):
     reviewer = relationship("UserModel", back_populates="reviews", foreign_keys=[reviewer_id])
     history = relationship("StatusHistoryModel", back_populates="idea", cascade="all, delete-orphan")
     comments = relationship("CommentModel", back_populates="idea", cascade="all, delete-orphan")
+    abstract_relation = relationship("AbstractModel", back_populates="idea", uselist=False, cascade="all, delete-orphan")
+
+
+class AbstractModel(Base):
+    __tablename__ = "abstracts"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    idea_id = Column(Integer, ForeignKey("ideas.id"), unique=True, nullable=False)
+    file_name = Column(String, nullable=False)
+    file_path = Column(String, nullable=False)
+    status = Column(String, default="Pending")  # "Pending", "Approved", "Rejected"
+    feedback = Column(Text, nullable=True)
+    submitted_at = Column(DateTime, default=datetime.datetime.utcnow)
+    reviewed_at = Column(DateTime, nullable=True)
+
+    idea = relationship("IdeaModel", back_populates="abstract_relation")
 
 
 class StatusHistoryModel(Base):
