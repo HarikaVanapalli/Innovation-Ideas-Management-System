@@ -19,13 +19,23 @@ export default function App() {
   const [loginName, setLoginName] = useState('');
   const [loginRole, setLoginRole] = useState('regular');
   const [loginDomain, setLoginDomain] = useState('DevOps');
+  const [isLoginView, setIsLoginView] = useState(true);
 
   // Onboarding screen state
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState(1);
 
   // --- CORE UI LAYOUT STATE ---
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(() => {
+    const saved = localStorage.getItem('user');
+    if (saved) {
+      const user = JSON.parse(saved);
+      if (user.role === 'admin') return 'dashboard';
+      if (user.role === 'reviewer') return 'reviewer';
+      return 'my_ideas';
+    }
+    return 'dashboard';
+  });
   const [selectedIdeaId, setSelectedIdeaId] = useState(null);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
@@ -60,6 +70,19 @@ export default function App() {
   
   // Duplicate check warning state
   const [duplicateWarning, setDuplicateWarning] = useState(null);
+
+  // Reviewer Dashboard Stats
+  const [reviewerStats, setReviewerStats] = useState({
+    total_ideas: 0,
+    total_abstracts: 0,
+    reviewed_ideas: 0,
+    reviewed_abstracts: 0,
+    pending_ideas: 0,
+    pending_abstracts: 0
+  });
+
+  // Admin User Management State
+  const [usersList, setUsersList] = useState([]);
   
   // Detailed Page Add-ons
   const [newComment, setNewComment] = useState('');
@@ -100,7 +123,11 @@ export default function App() {
       if (filterStatus) queryParams.push(`status=${encodeURIComponent(filterStatus)}`);
       if (filterCategory) queryParams.push(`category=${encodeURIComponent(filterCategory)}`);
       if (filterSearch) queryParams.push(`search=${encodeURIComponent(filterSearch)}`);
-      if (filterOwner) queryParams.push(`owner_id=${encodeURIComponent(filterOwner)}`);
+      if (currentUser?.role === 'regular') {
+        queryParams.push(`owner_id=${encodeURIComponent(currentUser.employee_id)}`);
+      } else if (filterOwner) {
+        queryParams.push(`owner_id=${encodeURIComponent(filterOwner)}`);
+      }
       
       if (currentUser?.role === 'reviewer') {
         queryParams.push(`role=reviewer`);
@@ -118,15 +145,72 @@ export default function App() {
   };
 
   // Fetch notifications
+  const [notificationsFetchTrigger, setNotificationsFetchTrigger] = useState(0);
   const fetchNotifications = async () => {
     try {
       const res = await fetch(getApiUrl('/api/notifications'));
       if (res.ok) {
         const data = await res.json();
-        setNotifications(data);
+        // Filter notifications based on currentUser email
+        const filtered = data.filter(n => n.owner_email === currentUser?.email);
+        setNotifications(filtered);
       }
     } catch (err) {
       console.error("Error loading notifications:", err);
+    }
+  };
+
+  // Fetch reviewer stats
+  const fetchReviewerStats = async () => {
+    if (!currentUser || currentUser.role !== 'reviewer') return;
+    try {
+      const res = await fetch(getApiUrl(`/api/reviewer/${currentUser.employee_id}/dashboard`));
+      if (res.ok) {
+        const data = await res.json();
+        setReviewerStats(data);
+      }
+    } catch (err) {
+      console.error("Error loading reviewer dashboard:", err);
+    }
+  };
+
+  // Fetch users list (admin only)
+  const fetchUsersList = async () => {
+    if (!currentUser || currentUser.role !== 'admin') return;
+    try {
+      const res = await fetch(getApiUrl('/api/admin/users'));
+      if (res.ok) {
+        const data = await res.json();
+        setUsersList(data);
+      }
+    } catch (err) {
+      console.error("Error loading users list:", err);
+    }
+  };
+
+  // Update a user's role and domain (admin only)
+  const updateUserRoleAndDomain = async (empId, newRole, newDomain) => {
+    try {
+      const res = await fetch(getApiUrl(`/api/admin/users/${empId}/role`), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: newRole, domain: newDomain })
+      });
+      if (res.ok) {
+        // Refresh users list
+        fetchUsersList();
+        // If the updated user is the current user, update local storage/state too
+        if (currentUser && currentUser.employee_id === empId) {
+          const updatedUser = { ...currentUser, role: newRole, domain: newDomain };
+          setCurrentUser(updatedUser);
+          localStorage.setItem('user', JSON.stringify(updatedUser));
+        }
+        alert(`User ${empId} successfully updated!`);
+      } else {
+        alert("Failed to update user privileges.");
+      }
+    } catch (err) {
+      console.error("Error updating user privileges:", err);
     }
   };
 
@@ -153,8 +237,20 @@ export default function App() {
     if (currentUser) {
       fetchIdeasAndStats();
       fetchNotifications();
+      if (currentUser.role === 'reviewer') {
+        fetchReviewerStats();
+      }
     }
   }, [currentUser, filterStatus, filterCategory, filterSearch, filterOwner]);
+
+  useEffect(() => {
+    if (activeTab === 'reviewer_dashboard') {
+      fetchReviewerStats();
+    }
+    if (activeTab === 'user_management') {
+      fetchUsersList();
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     if (selectedIdeaId) {
@@ -172,7 +268,8 @@ export default function App() {
   // SSO Login Action
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
-    if (!loginId || !loginEmail || !loginName) return;
+    if (!loginId) return;
+    if (!isLoginView && (!loginEmail || !loginName)) return;
 
     try {
       const res = await fetch(getApiUrl('/api/auth/login'), {
@@ -180,10 +277,10 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           employee_id: loginId,
-          email: loginEmail,
-          name: loginName,
-          role: loginRole,
-          domain: loginDomain
+          email: isLoginView ? undefined : loginEmail,
+          name: isLoginView ? undefined : loginName,
+          role: isLoginView ? undefined : loginRole,
+          domain: isLoginView ? undefined : loginDomain
         })
       });
 
@@ -191,10 +288,20 @@ export default function App() {
         const userData = await res.json();
         setCurrentUser(userData);
         localStorage.setItem('user', JSON.stringify(userData));
+        if (userData.role === 'admin') {
+          setActiveTab('dashboard');
+        } else if (userData.role === 'reviewer') {
+          setActiveTab('reviewer');
+        } else {
+          setActiveTab('my_ideas');
+        }
         if (userData.is_first_login) {
           setShowOnboarding(true);
           setOnboardingStep(1);
         }
+      } else {
+        const errorData = await res.json();
+        alert(errorData.detail || "Authentication failed.");
       }
     } catch (err) {
       alert("Backend connection failed! Ensure FastAPI container is running.");
@@ -268,7 +375,7 @@ export default function App() {
           setFormDomainTag('DevOps');
           setFormJustification('');
           setDuplicateWarning(null);
-          setActiveTab('dashboard');
+          setActiveTab(currentUser?.role === 'admin' ? 'dashboard' : (currentUser?.role === 'reviewer' ? 'reviewer' : 'my_ideas'));
           fetchIdeasAndStats();
         }
       }
@@ -294,7 +401,7 @@ export default function App() {
         fetchIdeasAndStats();
         setTimeout(() => {
           setAbstractFeedbackMessage('');
-          setActiveTab('dashboard');
+          setActiveTab(currentUser?.role === 'admin' ? 'dashboard' : (currentUser?.role === 'reviewer' ? 'reviewer' : 'my_ideas'));
         }, 3000);
       } else {
         const errData = await res.json();
@@ -460,6 +567,25 @@ export default function App() {
           </p>
 
           <form onSubmit={handleLoginSubmit}>
+            <div className="flex-between mb-4" style={{ gap: '1rem' }}>
+              <button 
+                type="button" 
+                className={`btn ${isLoginView ? 'btn-primary' : 'btn-secondary'}`} 
+                style={{ flex: 1 }} 
+                onClick={() => setIsLoginView(true)}
+              >
+                Login
+              </button>
+              <button 
+                type="button" 
+                className={`btn ${!isLoginView ? 'btn-primary' : 'btn-secondary'}`} 
+                style={{ flex: 1 }} 
+                onClick={() => setIsLoginView(false)}
+              >
+                Register
+              </button>
+            </div>
+
             <div className="form-group" style={{ textAlign: 'left' }}>
               <label>Employee ID</label>
               <input 
@@ -471,49 +597,55 @@ export default function App() {
               />
             </div>
             
-            <div className="form-group" style={{ textAlign: 'left' }}>
-              <label>Corporate Email</label>
-              <input 
-                type="email" 
-                placeholder="E.g., harika@company.com" 
-                value={loginEmail} 
-                onChange={(e) => setLoginEmail(e.target.value)} 
-                required 
-              />
-            </div>
+            {!isLoginView && (
+              <>
+                <div className="form-group" style={{ textAlign: 'left' }}>
+                  <label>Corporate Email</label>
+                  <input 
+                    type="email" 
+                    placeholder="E.g., harika@company.com" 
+                    value={loginEmail} 
+                    onChange={(e) => setLoginEmail(e.target.value)} 
+                    required 
+                  />
+                </div>
 
-            <div className="form-group" style={{ textAlign: 'left' }}>
-              <label>Full Name</label>
-              <input 
-                type="text" 
-                placeholder="E.g., Harika Vanapalli" 
-                value={loginName} 
-                onChange={(e) => setLoginName(e.target.value)} 
-                required 
-              />
-            </div>
+                <div className="form-group" style={{ textAlign: 'left' }}>
+                  <label>Full Name</label>
+                  <input 
+                    type="text" 
+                    placeholder="E.g., Harika Vanapalli" 
+                    value={loginName} 
+                    onChange={(e) => setLoginName(e.target.value)} 
+                    required 
+                  />
+                </div>
 
-            <div className="form-group" style={{ textAlign: 'left' }}>
-              <label>Role Simulation Profile</label>
-              <select value={loginRole} onChange={(e) => setLoginRole(e.target.value)}>
-                <option value="regular">Regular Employee</option>
-                <option value="reviewer">Department Reviewer / Approver</option>
-                <option value="admin">System Admin</option>
-              </select>
-            </div>
+                <div className="form-group" style={{ textAlign: 'left' }}>
+                  <label>Role Simulation Profile</label>
+                  <select value={loginRole} onChange={(e) => setLoginRole(e.target.value)}>
+                    <option value="regular">Regular Employee</option>
+                    <option value="reviewer">Department Reviewer / Approver</option>
+                    <option value="admin">System Admin</option>
+                  </select>
+                </div>
 
-            <div className="form-group" style={{ textAlign: 'left' }}>
-              <label>Department Domain Focus</label>
-              <select value={loginDomain} onChange={(e) => setLoginDomain(e.target.value)}>
-                <option value="DevOps">DevOps Systems</option>
-                <option value="Pega">Pega Automation</option>
-                <option value="Data Science">Data Science / ML</option>
-                <option value="Cloud">Cloud Infrastructure</option>
-              </select>
-            </div>
+                {loginRole === 'reviewer' && (
+                  <div className="form-group" style={{ textAlign: 'left' }}>
+                    <label>Department Domain Focus</label>
+                    <select value={loginDomain} onChange={(e) => setLoginDomain(e.target.value)}>
+                      <option value="DevOps">DevOps Systems</option>
+                      <option value="Pega">Pega Automation</option>
+                      <option value="Data Science">Data Science / ML</option>
+                      <option value="Cloud">Cloud Infrastructure</option>
+                    </select>
+                  </div>
+                )}
+              </>
+            )}
 
             <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: '1rem' }}>
-              Access Innovation Portal
+              {isLoginView ? 'Login' : 'Access Innovation Portal'}
             </button>
           </form>
         </div>
@@ -613,51 +745,81 @@ export default function App() {
 
         <nav>
           <ul className="nav-links">
-            <li 
-              className={`nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
-              onClick={() => { setActiveTab('dashboard'); setSelectedIdeaId(null); setDuplicateWarning(null); }}
-            >
-              <LayoutDashboard className="nav-icon" />
-              <span>Dashboard</span>
-            </li>
-            
-            <li 
-              className={`nav-item ${activeTab === 'submit' ? 'active' : ''}`}
-              onClick={() => { setActiveTab('submit'); setDuplicateWarning(null); }}
-            >
-              <PlusCircle className="nav-icon" />
-              <span>Submit Idea</span>
-            </li>
+            {currentUser?.role === 'admin' && (
+              <>
+                <li 
+                  className={`nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
+                  onClick={() => { setActiveTab('dashboard'); setSelectedIdeaId(null); setDuplicateWarning(null); }}
+                >
+                  <LayoutDashboard className="nav-icon" />
+                  <span>Dashboard</span>
+                </li>
+                <li 
+                  className={`nav-item ${activeTab === 'user_management' ? 'active' : ''}`}
+                  onClick={() => { setActiveTab('user_management'); setSelectedIdeaId(null); setDuplicateWarning(null); }}
+                >
+                  <Users className="nav-icon" />
+                  <span>User Management</span>
+                </li>
+              </>
+            )}
 
-            <li 
-              className={`nav-item ${activeTab === 'abstract' ? 'active' : ''} ${(!hasApprovedIdea && currentUser.role === 'regular') ? 'disabled-gated' : ''}`}
-              onClick={() => { 
-                if (!hasApprovedIdea && currentUser.role === 'regular') {
-                  alert("🔐 Gated feature: The 'Submit Abstract' panel unlocks automatically once one of your ideas is reviewed and marked 'Approved'!");
-                  return;
-                }
-                setActiveTab('abstract'); 
-                setDuplicateWarning(null); 
-              }}
-              title={(!hasApprovedIdea && currentUser.role === 'regular') ? "Gated: Unlocks when you have an Approved Idea" : "Submit abstract file"}
-              style={(!hasApprovedIdea && currentUser.role === 'regular') ? { opacity: 0.5 } : {}}
-            >
-              {(!hasApprovedIdea && currentUser.role === 'regular') ? (
-                <Lock className="nav-icon text-muted" size={18} />
-              ) : (
-                <Unlock className="nav-icon text-success" size={18} />
-              )}
-              <span>Submit Abstract</span>
-            </li>
+            {currentUser?.role === 'regular' && (
+              <>
+                <li 
+                  className={`nav-item ${activeTab === 'my_ideas' ? 'active' : ''}`}
+                  onClick={() => { setActiveTab('my_ideas'); setSelectedIdeaId(null); setDuplicateWarning(null); }}
+                >
+                  <LayoutDashboard className="nav-icon" />
+                  <span>My Ideas</span>
+                </li>
+                <li 
+                  className={`nav-item ${activeTab === 'submit' ? 'active' : ''}`}
+                  onClick={() => { setActiveTab('submit'); setDuplicateWarning(null); }}
+                >
+                  <PlusCircle className="nav-icon" />
+                  <span>Submit Idea</span>
+                </li>
+                <li 
+                  className={`nav-item ${activeTab === 'abstract' ? 'active' : ''} ${(!hasApprovedIdea) ? 'disabled-gated' : ''}`}
+                  onClick={() => { 
+                    if (!hasApprovedIdea) {
+                      alert("🔐 Gated feature: The 'Submit Abstract' panel unlocks automatically once one of your ideas is reviewed and marked 'Approved'!");
+                      return;
+                    }
+                    setActiveTab('abstract'); 
+                    setDuplicateWarning(null); 
+                  }}
+                  title={(!hasApprovedIdea) ? "Gated: Unlocks when you have an Approved Idea" : "Submit abstract file"}
+                  style={(!hasApprovedIdea) ? { opacity: 0.5 } : {}}
+                >
+                  {(!hasApprovedIdea) ? (
+                    <Lock className="nav-icon text-muted" size={18} />
+                  ) : (
+                    <Unlock className="nav-icon text-success" size={18} />
+                  )}
+                  <span>Submit Abstract</span>
+                </li>
+              </>
+            )}
             
-            {(currentUser.role === 'reviewer' || currentUser.role === 'admin') && (
-              <li 
-                className={`nav-item ${activeTab === 'reviewer' ? 'active' : ''}`}
-                onClick={() => { setActiveTab('reviewer'); setSelectedIdeaId(null); setDuplicateWarning(null); }}
-              >
-                <ShieldAlert className="nav-icon" />
-                <span>Reviewer Console</span>
-              </li>
+            {currentUser?.role === 'reviewer' && (
+              <>
+                <li 
+                  className={`nav-item ${activeTab === 'reviewer' ? 'active' : ''}`}
+                  onClick={() => { setActiveTab('reviewer'); setSelectedIdeaId(null); setDuplicateWarning(null); }}
+                >
+                  <ShieldAlert className="nav-icon" />
+                  <span>Reviewer Console</span>
+                </li>
+                <li 
+                  className={`nav-item ${activeTab === 'reviewer_dashboard' ? 'active' : ''}`}
+                  onClick={() => { setActiveTab('reviewer_dashboard'); setSelectedIdeaId(null); setDuplicateWarning(null); }}
+                >
+                  <LayoutDashboard className="nav-icon" />
+                  <span>Reviewer Dashboard</span>
+                </li>
+              </>
             )}
             
             <li 
@@ -773,11 +935,11 @@ export default function App() {
       {/* 4. MAIN CENTRAL PANEL ROUTING */}
       <main className="main-content">
         
-        {/* TAB: DASHBOARD VIEW */}
-        {activeTab === 'dashboard' && !selectedIdeaId && (
+        {/* TAB: DASHBOARD VIEW (Admin Only) */}
+        {activeTab === 'dashboard' && currentUser?.role === 'admin' && !selectedIdeaId && (
           <div>
             <div className="page-header">
-              <h1 className="page-title">Innovation Hub</h1>
+              <h1 className="page-title">Innovation Hub - Admin Dashboard</h1>
               <p className="page-subtitle">Track, search, and collaborate on shared department concepts</p>
             </div>
 
@@ -909,6 +1071,237 @@ export default function App() {
                             </td>
                             <td style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
                               {new Date(idea.updated_at).toLocaleDateString()}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB: MY IDEAS VIEW (Regular Employees Only) */}
+        {activeTab === 'my_ideas' && currentUser?.role === 'regular' && !selectedIdeaId && (
+          <div>
+            <div className="page-header">
+              <h1 className="page-title">My Submitted Ideas</h1>
+              <p className="page-subtitle">Track and manage your innovation submissions</p>
+            </div>
+
+            {/* B. Filters Console */}
+            <div className="glass-panel" style={{ padding: '1.25rem 1.5rem' }}>
+              <div className="filter-panel">
+                <div className="filter-input flex-align" style={{ background: 'rgba(3, 7, 18, 0.4)', borderRadius: '0.75rem', paddingLeft: '1rem', border: '1px solid var(--glass-border)' }}>
+                  <Search size={16} className="text-muted" />
+                  <input 
+                    type="text" 
+                    placeholder="Search keywords..." 
+                    value={filterSearch} 
+                    onChange={(e) => setFilterSearch(e.target.value)}
+                    style={{ border: 'none', background: 'none', width: '100%' }}
+                  />
+                </div>
+
+                <select 
+                  className="filter-select"
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                >
+                  <option value="">All Statuses</option>
+                  <option value="New / Submitted">New / Submitted</option>
+                  <option value="Under Review">Under Review</option>
+                  <option value="Approved">Approved</option>
+                  <option value="Rejected">Rejected</option>
+                  <option value="In Progress">In Progress</option>
+                  <option value="Completed">Completed</option>
+                  <option value="On Hold">On Hold</option>
+                </select>
+
+                <select 
+                  className="filter-select"
+                  value={filterCategory}
+                  onChange={(e) => setFilterCategory(e.target.value)}
+                >
+                  <option value="">All Categories</option>
+                  <option value="Process Improvement">Process Improvement</option>
+                  <option value="Customer Experience">Customer Experience</option>
+                  <option value="AI">AI</option>
+                  <option value="General">General</option>
+                </select>
+              </div>
+
+              {/* C. Dynamic Data Grid Table */}
+              <div className="table-container">
+                {ideas.length === 0 ? (
+                  <div style={{ padding: '3rem', textPosition: 'center', textAlign: 'center' }}>
+                    <p className="text-muted">No ideas found matching search filters.</p>
+                  </div>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Title / Abstract</th>
+                        <th>Status</th>
+                        <th>Category</th>
+                        <th>Last Update</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ideas.map((idea) => {
+                        // Formulate badge class name based on state
+                        let badgeClass = 'new';
+                        if (idea.status === 'Under Review') badgeClass = 'review';
+                        if (idea.status === 'Approved') badgeClass = 'approved';
+                        if (idea.status === 'Rejected') badgeClass = 'rejected';
+                        if (idea.status === 'In Progress') badgeClass = 'progress';
+                        if (idea.status === 'Completed') badgeClass = 'completed';
+                        if (idea.status === 'On Hold') badgeClass = 'hold';
+
+                        return (
+                          <tr 
+                            key={idea.id} 
+                            style={{ cursor: 'pointer' }} 
+                            onClick={() => { setSelectedIdeaId(idea.id); setActiveTab('detail'); }}
+                          >
+                            <td>
+                              <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)' }}>{idea.title}</div>
+                              <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: '0.2rem' }}>{idea.abstract}</div>
+                            </td>
+                            <td>
+                              <span className={`status-badge ${badgeClass}`}>{idea.status}</span>
+                            </td>
+                            <td>
+                              <span className="tag-chip">{idea.category}</span>
+                            </td>
+                            <td style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                              {new Date(idea.updated_at).toLocaleDateString()}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB: REVIEWER DASHBOARD VIEW */}
+        {activeTab === 'reviewer_dashboard' && currentUser?.role === 'reviewer' && (
+          <div>
+            <div className="page-header">
+              <h1 className="page-title">Reviewer Analytics Dashboard</h1>
+              <p className="page-subtitle">Overview of your assigned ideas, abstracts, and evaluation progress</p>
+            </div>
+
+            <div className="stats-grid">
+              <div className="stat-card glass-panel stat-all">
+                <span className="stat-label">Total Assigned Ideas</span>
+                <span className="stat-val">{reviewerStats.total_ideas}</span>
+              </div>
+              <div className="stat-card glass-panel stat-progress">
+                <span className="stat-label">Ideas Reviewed</span>
+                <span className="stat-val">{reviewerStats.reviewed_ideas}</span>
+              </div>
+              <div className="stat-card glass-panel stat-review">
+                <span className="stat-label">Ideas Pending Review</span>
+                <span className="stat-val">{reviewerStats.pending_ideas}</span>
+              </div>
+              <div className="stat-card glass-panel stat-approved">
+                <span className="stat-label">Total Assigned Abstracts</span>
+                <span className="stat-val">{reviewerStats.total_abstracts}</span>
+              </div>
+              <div className="stat-card glass-panel stat-completed">
+                <span className="stat-label">Abstracts Reviewed</span>
+                <span className="stat-val">{reviewerStats.reviewed_abstracts}</span>
+              </div>
+              <div className="stat-card glass-panel stat-hold">
+                <span className="stat-label">Abstracts Pending Review</span>
+                <span className="stat-val">{reviewerStats.pending_abstracts}</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB: ADMIN USER MANAGEMENT VIEW */}
+        {activeTab === 'user_management' && currentUser?.role === 'admin' && (
+          <div>
+            <div className="page-header">
+              <h1 className="page-title">User Permission Directory</h1>
+              <p className="page-subtitle">Configure employee roles, permissions, and domain competency specialties.</p>
+            </div>
+
+            <div className="glass-panel">
+              <div className="table-container">
+                {usersList.length === 0 ? (
+                  <div style={{ padding: '3rem', textAlign: 'center' }}>
+                    <p className="text-muted">No registered users in the database.</p>
+                  </div>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Employee ID</th>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Domain Competency</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {usersList.map((user) => {
+                        return (
+                          <tr key={user.employee_id}>
+                            <td>
+                              <span style={{ fontWeight: 700 }}>{user.employee_id}</span>
+                            </td>
+                            <td>{user.name}</td>
+                            <td>{user.email}</td>
+                            <td>
+                              <select
+                                className="filter-select"
+                                style={{ margin: 0, padding: '0.25rem 0.5rem', fontSize: '0.85rem' }}
+                                value={user.role}
+                                onChange={(e) => updateUserRoleAndDomain(user.employee_id, e.target.value, user.domain)}
+                              >
+                                <option value="regular">regular</option>
+                                <option value="reviewer">reviewer</option>
+                                <option value="admin">admin</option>
+                              </select>
+                            </td>
+                            <td>
+                              {user.role === 'reviewer' ? (
+                                <select
+                                  className="filter-select"
+                                  style={{ margin: 0, padding: '0.25rem 0.5rem', fontSize: '0.85rem' }}
+                                  value={user.domain || 'DevOps'}
+                                  onChange={(e) => updateUserRoleAndDomain(user.employee_id, user.role, e.target.value)}
+                                >
+                                  <option value="DevOps">DevOps</option>
+                                  <option value="Pega">Pega Automation</option>
+                                  <option value="Data Science">Data Science / ML</option>
+                                  <option value="Cloud">Cloud Infrastructure</option>
+                                </select>
+                              ) : (
+                                <span className="text-muted" style={{ fontStyle: 'italic', fontSize: '0.85rem' }}>N/A</span>
+                              )}
+                            </td>
+                            <td>
+                              <button
+                                onClick={() => {
+                                  const targetRole = user.role === 'reviewer' ? 'regular' : 'reviewer';
+                                  updateUserRoleAndDomain(user.employee_id, targetRole, user.domain);
+                                }}
+                                className="btn btn-secondary"
+                                style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}
+                              >
+                                {user.role === 'reviewer' ? 'Demote to regular' : 'Promote to reviewer'}
+                              </button>
                             </td>
                           </tr>
                         );
@@ -1080,7 +1473,7 @@ export default function App() {
                     <span>Verify & Submit Idea</span>
                   </button>
                   
-                  <button type="button" onClick={() => { setActiveTab('dashboard'); }} className="btn btn-secondary">
+                  <button type="button" onClick={() => { setActiveTab(currentUser?.role === 'admin' ? 'dashboard' : (currentUser?.role === 'reviewer' ? 'reviewer' : 'my_ideas')); }} className="btn btn-secondary">
                     <span>Cancel</span>
                   </button>
                 </div>
@@ -1097,11 +1490,42 @@ export default function App() {
               <p className="page-subtitle">Review new employee innovations, transition status, and assign tasks.</p>
             </div>
 
+            {/* B. Filters Console */}
+            <div className="glass-panel" style={{ padding: '1.25rem 1.5rem', marginBottom: '1.5rem' }}>
+              <div className="filter-panel">
+                <div className="filter-input flex-align" style={{ background: 'rgba(3, 7, 18, 0.4)', borderRadius: '0.75rem', paddingLeft: '1rem', border: '1px solid var(--glass-border)', flex: 1 }}>
+                  <Search size={16} className="text-muted" />
+                  <input 
+                    type="text" 
+                    placeholder="Search keywords..." 
+                    value={filterSearch} 
+                    onChange={(e) => setFilterSearch(e.target.value)}
+                    style={{ border: 'none', background: 'none', width: '100%' }}
+                  />
+                </div>
+
+                <select 
+                  className="filter-select"
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                >
+                  <option value="">All Statuses</option>
+                  <option value="New / Submitted">New / Submitted</option>
+                  <option value="Under Review">Under Review</option>
+                  <option value="Approved">Approved</option>
+                  <option value="Rejected">Rejected</option>
+                  <option value="In Progress">In Progress</option>
+                  <option value="Completed">Completed</option>
+                  <option value="On Hold">On Hold</option>
+                </select>
+              </div>
+            </div>
+
             <div className="glass-panel">
               <div className="table-container">
-                {ideas.filter(idea => idea.status === 'New / Submitted' || idea.status === 'Under Review').length === 0 ? (
+                {ideas.length === 0 ? (
                   <div style={{ padding: '3rem', textAlign: 'center' }}>
-                    <p className="text-muted">No ideas awaiting review at this time. Good job!</p>
+                    <p className="text-muted">No ideas assigned to you match the current filters.</p>
                   </div>
                 ) : (
                   <table>
@@ -1115,9 +1539,7 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody>
-                      {ideas
-                        .filter(idea => idea.status === 'New / Submitted' || idea.status === 'Under Review')
-                        .map((idea) => (
+                      {ideas.map((idea) => (
                           <tr key={idea.id}>
                             <td>
                               <div style={{ fontWeight: 700 }}>{idea.title}</div>
@@ -1127,7 +1549,14 @@ export default function App() {
                               <span className="text-muted" style={{ fontStyle: 'italic', fontSize: '0.85rem' }}>Anonymous Creator</span>
                             </td>
                             <td>
-                              <span className={`status-badge ${idea.status === 'New / Submitted' ? 'new' : 'review'}`}>
+                              <span className={`status-badge ${
+                                idea.status === 'New / Submitted' ? 'new' :
+                                idea.status === 'Under Review' ? 'review' :
+                                idea.status === 'Approved' ? 'approved' :
+                                idea.status === 'Rejected' ? 'rejected' :
+                                idea.status === 'In Progress' ? 'progress' :
+                                idea.status === 'Completed' ? 'completed' : 'hold'
+                              }`}>
                                 {idea.status}
                               </span>
                             </td>
@@ -1216,7 +1645,7 @@ export default function App() {
                   <span>Submit Abstract File</span>
                 </button>
                 
-                <button type="button" onClick={() => { setActiveTab('dashboard'); }} className="btn btn-secondary">
+                <button type="button" onClick={() => { setActiveTab(currentUser?.role === 'admin' ? 'dashboard' : (currentUser?.role === 'reviewer' ? 'reviewer' : 'my_ideas')); }} className="btn btn-secondary">
                   <span>Cancel</span>
                 </button>
               </div>
@@ -1229,7 +1658,7 @@ export default function App() {
           <div style={{ maxWidth: '900px', margin: '0 auto' }}>
             
             <button 
-              onClick={() => { setActiveTab('dashboard'); setSelectedIdeaId(null); }} 
+              onClick={() => { setActiveTab(currentUser?.role === 'admin' ? 'dashboard' : (currentUser?.role === 'reviewer' ? 'reviewer' : 'my_ideas')); setSelectedIdeaId(null); }} 
               className="btn btn-secondary flex-align mb-4"
               style={{ fontSize: '0.85rem', padding: '0.5rem 1rem' }}
             >
@@ -1260,11 +1689,17 @@ export default function App() {
               </h1>
 
               <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap', marginBottom: '2rem', fontSize: '0.85rem', color: 'var(--text-muted)', borderBottom: '1px solid var(--glass-border)', paddingBottom: '1rem' }}>
-                <div>Owner: <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{ideaDetail.owner_id}</span></div>
+                {currentUser?.role !== 'reviewer' ? (
+                  <>
+                    <div>Owner: <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{ideaDetail.owner_id}</span></div>
+                    <div>Contribution Structure: <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{ideaDetail.contribution_type === 'Team' ? `Team (${ideaDetail.team_name})` : 'Individual'}</span></div>
+                  </>
+                ) : (
+                  <div>Creator: <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontStyle: 'italic' }}>Anonymous Creator</span></div>
+                )}
                 {ideaDetail.reviewer_id && (
                   <div>Assigned Reviewer: <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{ideaDetail.reviewer_id}</span></div>
                 )}
-                <div>Contribution Structure: <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{ideaDetail.contribution_type === 'Team' ? `Team (${ideaDetail.team_name})` : 'Individual'}</span></div>
                 <div>Domain Filter: <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{ideaDetail.domain_tag || 'General'}</span></div>
                 <div>Submitted: <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{new Date(ideaDetail.created_at).toLocaleString()}</span></div>
                 <div>Last Active: <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{new Date(ideaDetail.updated_at).toLocaleString()}</span></div>
@@ -1285,7 +1720,7 @@ export default function App() {
               </div>
 
               {/* Collaboration Request Trigger Button */}
-              {ideaDetail.owner_id !== currentUser.employee_id && (
+              {currentUser.role !== 'reviewer' && ideaDetail.owner_id !== currentUser.employee_id && (
                 <div style={{ marginTop: '2rem', borderTop: '1px solid var(--glass-border)', paddingTop: '1.5rem' }}>
                   {!collabRequestOpen ? (
                     <button onClick={() => setCollabRequestOpen(true)} className="btn btn-primary flex-align">
@@ -1445,7 +1880,7 @@ export default function App() {
                           {log.old_status} → <span style={{ color: 'var(--primary)' }}>{log.new_status}</span>
                         </div>
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '0.15rem 0' }}>
-                          Updated by: `{log.changed_by}` | {new Date(log.created_at).toLocaleString()}
+                          {currentUser.role !== 'reviewer' ? `Updated by: \u0060${log.changed_by}\u0060 | ` : ""}{new Date(log.created_at).toLocaleString()}
                         </div>
                         <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
                           "{log.feedback}"
@@ -1487,7 +1922,9 @@ export default function App() {
                     ideaDetail.comments.map((comment) => (
                       <div key={comment.id} className="comment-card">
                         <div className="comment-meta">
-                          <span style={{ fontWeight: 700 }}>Author: `{comment.author_id}`</span>
+                          <span style={{ fontWeight: 700 }}>
+                            Author: {currentUser.role === 'reviewer' ? comment.author_role_display : `\u0060${comment.author_id}\u0060`}
+                          </span>
                           <span>{new Date(comment.created_at).toLocaleDateString()}</span>
                         </div>
                         <p style={{ fontSize: '0.85rem', color: 'var(--text-primary)', whiteSpace: 'pre-line' }}>

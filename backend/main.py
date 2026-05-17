@@ -38,8 +38,8 @@ def on_startup():
 
 class UserLogin(BaseModel):
     employee_id: str = Field(..., example="EMP101")
-    email: str = Field(..., example="john.doe@company.com")
-    name: str = Field(..., example="John Doe")
+    email: Optional[str] = Field(None, example="john.doe@company.com")
+    name: Optional[str] = Field(None, example="John Doe")
     role: Optional[str] = Field("regular", example="regular") # regular, reviewer, admin
     domain: Optional[str] = Field("DevOps", example="DevOps")
 
@@ -83,7 +83,15 @@ class AbstractReview(BaseModel):
 class ChatQuery(BaseModel):
     query: str
 
+class UserUpdateRole(BaseModel):
+    role: str
+    domain: Optional[str] = "DevOps"
+
 # --- REST ENDPOINTS ---
+
+@app.get("/")
+def root():
+    return {"message": "Welcome to Innovation Ideas Management API", "status": "Running"}
 
 @app.post("/api/auth/login")
 def login(payload: UserLogin, db: Session = Depends(get_db)):
@@ -93,6 +101,8 @@ def login(payload: UserLogin, db: Session = Depends(get_db)):
     """
     user = db.query(UserModel).filter(UserModel.employee_id == payload.employee_id).first()
     if not user:
+        if not payload.email or not payload.name:
+            raise HTTPException(status_code=400, detail="Registration requires email and name")
         # Create a new employee entry
         user = UserModel(
             employee_id=payload.employee_id,
@@ -106,9 +116,11 @@ def login(payload: UserLogin, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(user)
     else:
-        # Update user name/email/domain if modified in login SSO payload
-        user.name = payload.name
-        user.email = payload.email
+        # Update user name/email/domain if modified in login SSO payload (only if provided)
+        if payload.name:
+            user.name = payload.name
+        if payload.email:
+            user.email = payload.email
         if payload.domain:
             user.domain = payload.domain
         if payload.role and payload.role != "regular" and user.role == "regular":
@@ -272,6 +284,14 @@ def submit_idea(payload: IdeaSubmission, db: Session = Depends(get_db)):
     db.add(history_log)
     db.commit()
 
+    if reviewer_id_val and assigned_reviewer:
+        log_in_app_alert(
+            idea_id=new_idea.id,
+            idea_title=new_idea.title,
+            owner_email=assigned_reviewer.email,
+            message=f"A new idea '{new_idea.title}' in the {domain_tag_val} domain has been submitted and assigned to you for review."
+        )
+
     return {
         "duplicate_detected": False,
         "idea_id": new_idea.id,
@@ -296,12 +316,19 @@ def list_ideas(
     """
     query = db.query(IdeaModel)
 
+    if role == "reviewer" and reviewer_id:
+        # Filter ideas matching the reviewer's domain tag rather than hard locking reviewer_id
+        reviewer = db.query(UserModel).filter(UserModel.employee_id == reviewer_id).first()
+        if reviewer:
+            query = query.filter(IdeaModel.domain_tag == reviewer.domain)
+    else:
+        if reviewer_id:
+            query = query.filter(IdeaModel.reviewer_id == reviewer_id)
+
     if status:
         query = query.filter(IdeaModel.status == status)
     if owner_id:
         query = query.filter(IdeaModel.owner_id == owner_id)
-    if reviewer_id:
-        query = query.filter(IdeaModel.reviewer_id == reviewer_id)
     if category:
         query = query.filter(IdeaModel.category == category)
     if search:
@@ -667,6 +694,16 @@ def upload_abstract(
     db.add(history_log)
     db.commit()
 
+    if idea.reviewer_id:
+        reviewer = db.query(UserModel).filter(UserModel.employee_id == idea.reviewer_id).first()
+        if reviewer:
+            log_in_app_alert(
+                idea_id=idea.id,
+                idea_title=idea.title,
+                owner_email=reviewer.email,
+                message=f"An abstract has been uploaded for the idea '{idea.title}' and is pending your evaluation."
+            )
+
     return {
         "status": "success",
         "message": "Abstract document submitted successfully! Reviewer audit queued.",
@@ -732,7 +769,7 @@ def review_abstract(idea_id: int, payload: AbstractReview, db: Session = Depends
                 idea_id=idea.id,
                 idea_title=idea.title,
                 owner_email=owner.email,
-                message=f"Your abstract has been approved. Good to go for implementation. All the best! Feedback: {payload.feedback or 'None'}"
+                message="Your abstract is approved. Good to go for implementation. All the best!"
             )
         else:
             log_in_app_alert(
@@ -752,6 +789,78 @@ def review_abstract(idea_id: int, payload: AbstractReview, db: Session = Depends
             "feedback": abstract_rec.feedback
         }
     }
+
+@app.get("/api/reviewer/{reviewer_id}/dashboard")
+def get_reviewer_dashboard(reviewer_id: str, db: Session = Depends(get_db)):
+    """
+    Returns high-level stats for the reviewer.
+    """
+    reviewer = db.query(UserModel).filter(UserModel.employee_id == reviewer_id).first()
+    if not reviewer:
+        return {
+            "total_ideas": 0,
+            "total_abstracts": 0,
+            "reviewed_ideas": 0,
+            "reviewed_abstracts": 0,
+            "pending_ideas": 0,
+            "pending_abstracts": 0
+        }
+        
+    # 1. Total ideas matching the reviewer's domain
+    ideas = db.query(IdeaModel).filter(IdeaModel.domain_tag == reviewer.domain).all()
+    total_ideas = len(ideas)
+    
+    # 2. Total abstracts matching the reviewer's domain
+    abstracts = db.query(AbstractModel).join(IdeaModel).filter(IdeaModel.domain_tag == reviewer.domain).all()
+    total_abstracts = len(abstracts)
+    
+    # 3. Number of ideas reviewed (anything other than New / Submitted)
+    reviewed_ideas = sum(1 for i in ideas if i.status not in ["New / Submitted"])
+    
+    # 4. Number of abstracts reviewed
+    reviewed_abstracts = sum(1 for a in abstracts if a.status in ["Approved", "Rejected"])
+    
+    # 5. Number of ideas pending review
+    pending_ideas = sum(1 for i in ideas if i.status in ["New / Submitted"])
+    
+    # 6. Number of abstracts pending review
+    pending_abstracts = sum(1 for a in abstracts if a.status == "Pending")
+    
+    return {
+        "total_ideas": total_ideas,
+        "total_abstracts": total_abstracts,
+        "reviewed_ideas": reviewed_ideas,
+        "reviewed_abstracts": reviewed_abstracts,
+        "pending_ideas": pending_ideas,
+        "pending_abstracts": pending_abstracts
+    }
+
+# --- ADMIN CONSOLE USER MANAGEMENT ---
+
+@app.get("/api/admin/users")
+def get_users_list(db: Session = Depends(get_db)):
+    """
+    Exposes a list of all registered users in the database for the Admin console.
+    """
+    users = db.query(UserModel).all()
+    return users
+
+@app.put("/api/admin/users/{employee_id}/role")
+def update_user_role(employee_id: str, payload: UserUpdateRole, db: Session = Depends(get_db)):
+    """
+    Allows system administrators to change role assignments and reviewer domain specialties.
+    """
+    user = db.query(UserModel).filter(UserModel.employee_id == employee_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    user.role = payload.role
+    if payload.domain:
+        user.domain = payload.domain
+        
+    db.commit()
+    db.refresh(user)
+    return user
 
 # --- ASSISTANT & CHATBOT ---
 
