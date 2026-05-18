@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Lightbulb, LayoutDashboard, PlusCircle, ShieldAlert, Bell, 
-  MessageSquareCode, LogOut, User, Search, Filter, Calendar, 
+import {
+  Lightbulb, LayoutDashboard, PlusCircle, ShieldAlert, Bell,
+  MessageSquareCode, LogOut, User, Search, Filter, Calendar,
   ArrowLeft, CheckCircle, XCircle, Clock, Users, Send, AlertTriangle, RefreshCw, Copy,
   Lock, Unlock
 } from 'lucide-react';
@@ -12,7 +12,7 @@ export default function App() {
     const saved = localStorage.getItem('user');
     return saved ? JSON.parse(saved) : null;
   });
-  
+
   // Login input states
   const [loginId, setLoginId] = useState('');
   const [loginEmail, setLoginEmail] = useState('');
@@ -39,7 +39,7 @@ export default function App() {
   const [selectedIdeaId, setSelectedIdeaId] = useState(null);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  
+
   // --- DATA STATES ---
   const [ideas, setIdeas] = useState([]);
   const [stats, setStats] = useState({ total: 0, new: 0, review: 0, approved: 0, rejected: 0, progress: 0, completed: 0, on_hold: 0, duplicate: 0, incorrect_categorization: 0 });
@@ -68,7 +68,7 @@ export default function App() {
   const [abstractFeedbackMessage, setAbstractFeedbackMessage] = useState('');
   const [selectedCorrectDomain, setSelectedCorrectDomain] = useState('');
   const [abstractReviewFeedback, setAbstractReviewFeedback] = useState('');
-  
+
   // Duplicate check warning state
   const [duplicateWarning, setDuplicateWarning] = useState(null);
 
@@ -84,12 +84,12 @@ export default function App() {
 
   // Admin User Management State
   const [usersList, setUsersList] = useState([]);
-  
+
   // Detailed Page Add-ons
   const [newComment, setNewComment] = useState('');
   const [collabRequestOpen, setCollabRequestOpen] = useState(false);
   const [collabMessage, setCollabMessage] = useState('');
-  
+
   // Reviewer status update state
   const [reviewerFeedback, setReviewerFeedback] = useState('');
 
@@ -108,7 +108,7 @@ export default function App() {
   };
 
   // --- DATA FETCHING & EFFECTS ---
-  
+
   // Fetch lists of ideas & stats
   const fetchIdeasAndStats = async () => {
     try {
@@ -129,12 +129,12 @@ export default function App() {
       } else if (filterOwner) {
         queryParams.push(`owner_id=${encodeURIComponent(filterOwner)}`);
       }
-      
+
       if (currentUser?.role === 'reviewer') {
         queryParams.push(`role=reviewer`);
         queryParams.push(`reviewer_id=${encodeURIComponent(currentUser.employee_id)}`);
       }
-      
+
       const ideasRes = await fetch(getApiUrl(`/api/ideas${queryParams.length > 0 ? '?' + queryParams.join('&') : ''}`));
       if (ideasRes.ok) {
         const ideasData = await ideasRes.json();
@@ -577,18 +577,18 @@ export default function App() {
 
           <form onSubmit={handleLoginSubmit}>
             <div className="flex-between mb-4" style={{ gap: '1rem' }}>
-              <button 
-                type="button" 
-                className={`btn ${isLoginView ? 'btn-primary' : 'btn-secondary'}`} 
-                style={{ flex: 1 }} 
+              <button
+                type="button"
+                className={`btn ${isLoginView ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ flex: 1 }}
                 onClick={() => setIsLoginView(true)}
               >
                 Login
               </button>
-              <button 
-                type="button" 
-                className={`btn ${!isLoginView ? 'btn-primary' : 'btn-secondary'}`} 
-                style={{ flex: 1 }} 
+              <button
+                type="button"
+                className={`btn ${!isLoginView ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ flex: 1 }}
                 onClick={() => setIsLoginView(false)}
               >
                 Register
@@ -597,36 +597,36 @@ export default function App() {
 
             <div className="form-group" style={{ textAlign: 'left' }}>
               <label>Employee ID</label>
-              <input 
-                type="text" 
-                placeholder="E.g., EMP429" 
-                value={loginId} 
-                onChange={(e) => setLoginId(e.target.value)} 
-                required 
+              <input
+                type="text"
+                placeholder="E.g., EMP429"
+                value={loginId}
+                onChange={(e) => setLoginId(e.target.value)}
+                required
               />
             </div>
-            
+
             {!isLoginView && (
               <>
                 <div className="form-group" style={{ textAlign: 'left' }}>
                   <label>Corporate Email</label>
-                  <input 
-                    type="email" 
-                    placeholder="E.g., harika@company.com" 
-                    value={loginEmail} 
-                    onChange={(e) => setLoginEmail(e.target.value)} 
-                    required 
+                  <input
+                    type="email"
+                    placeholder="E.g., [EMAIL_ADDRESS]"
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    required
                   />
                 </div>
 
                 <div className="form-group" style={{ textAlign: 'left' }}>
                   <label>Full Name</label>
-                  <input 
-                    type="text" 
-                    placeholder="E.g., Harika Vanapalli" 
-                    value={loginName} 
-                    onChange={(e) => setLoginName(e.target.value)} 
-                    required 
+                  <input
+                    type="text"
+                    placeholder="E.g., First Name Last Name"
+                    value={loginName}
+                    onChange={(e) => setLoginName(e.target.value)}
+                    required
                   />
                 </div>
 
@@ -664,8 +664,8 @@ export default function App() {
 
   // --- CORE PORTAL DASHBOARD MAIN LAYOUT ---
   const hasApprovedIdea = ideas.some(
-    idea => idea.owner_id === currentUser.employee_id && 
-    (idea.status === 'Approved' || idea.status === 'In Progress' || idea.status === 'Under Review' || idea.status === 'Completed')
+    idea => idea.owner_id === currentUser.employee_id &&
+      (idea.status === 'Approved' || idea.status === 'In Progress' || idea.status === 'Under Review' || idea.status === 'Completed')
   );
 
   return (
@@ -744,7 +744,7 @@ export default function App() {
           </div>
         </div>
       )}
-      
+
       {/* 1. LEFT NAVIGATION SIDEBAR */}
       <aside className="sidebar">
         <div className="logo-container">
@@ -756,14 +756,14 @@ export default function App() {
           <ul className="nav-links">
             {currentUser?.role === 'admin' && (
               <>
-                <li 
+                <li
                   className={`nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
                   onClick={() => { setActiveTab('dashboard'); setSelectedIdeaId(null); setDuplicateWarning(null); }}
                 >
                   <LayoutDashboard className="nav-icon" />
                   <span>Dashboard</span>
                 </li>
-                <li 
+                <li
                   className={`nav-item ${activeTab === 'user_management' ? 'active' : ''}`}
                   onClick={() => { setActiveTab('user_management'); setSelectedIdeaId(null); setDuplicateWarning(null); }}
                 >
@@ -775,29 +775,29 @@ export default function App() {
 
             {currentUser?.role === 'regular' && (
               <>
-                <li 
+                <li
                   className={`nav-item ${activeTab === 'my_ideas' ? 'active' : ''}`}
                   onClick={() => { setActiveTab('my_ideas'); setSelectedIdeaId(null); setDuplicateWarning(null); }}
                 >
                   <LayoutDashboard className="nav-icon" />
                   <span>My Ideas</span>
                 </li>
-                <li 
+                <li
                   className={`nav-item ${activeTab === 'submit' ? 'active' : ''}`}
                   onClick={() => { setActiveTab('submit'); setDuplicateWarning(null); }}
                 >
                   <PlusCircle className="nav-icon" />
                   <span>Submit Idea</span>
                 </li>
-                <li 
+                <li
                   className={`nav-item ${activeTab === 'abstract' ? 'active' : ''} ${(!hasApprovedIdea) ? 'disabled-gated' : ''}`}
-                  onClick={() => { 
+                  onClick={() => {
                     if (!hasApprovedIdea) {
                       alert("🔐 Gated feature: The 'Submit Abstract' panel unlocks automatically once one of your ideas is reviewed and marked 'Approved'!");
                       return;
                     }
-                    setActiveTab('abstract'); 
-                    setDuplicateWarning(null); 
+                    setActiveTab('abstract');
+                    setDuplicateWarning(null);
                   }}
                   title={(!hasApprovedIdea) ? "Gated: Unlocks when you have an Approved Idea" : "Submit abstract file"}
                   style={(!hasApprovedIdea) ? { opacity: 0.5 } : {}}
@@ -811,17 +811,17 @@ export default function App() {
                 </li>
               </>
             )}
-            
+
             {currentUser?.role === 'reviewer' && (
               <>
-                <li 
+                <li
                   className={`nav-item ${activeTab === 'reviewer' ? 'active' : ''}`}
                   onClick={() => { setActiveTab('reviewer'); setSelectedIdeaId(null); setDuplicateWarning(null); }}
                 >
                   <ShieldAlert className="nav-icon" />
                   <span>Reviewer Console</span>
                 </li>
-                <li 
+                <li
                   className={`nav-item ${activeTab === 'reviewer_dashboard' ? 'active' : ''}`}
                   onClick={() => { setActiveTab('reviewer_dashboard'); setSelectedIdeaId(null); setDuplicateWarning(null); }}
                 >
@@ -830,8 +830,8 @@ export default function App() {
                 </li>
               </>
             )}
-            
-            <li 
+
+            <li
               className={`nav-item ${notificationOpen ? 'active' : ''}`}
               onClick={() => setNotificationOpen(!notificationOpen)}
             >
@@ -844,14 +844,14 @@ export default function App() {
         <div className="user-profile-section">
           <div className="profile-info">
             <div className="profile-avatar">
-              {currentUser.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0,2)}
+              {currentUser.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
             </div>
             <div className="profile-details">
               <span className="profile-name" title={currentUser.name}>{currentUser.name}</span>
               <span className="profile-role">{currentUser.role}</span>
             </div>
           </div>
-          
+
           <button onClick={handleLogout} className="btn btn-secondary btn-danger flex-align" style={{ padding: '0.5rem 1rem', width: '100%', fontSize: '0.85rem' }}>
             <LogOut size={14} />
             <span>Sign Out</span>
@@ -870,9 +870,9 @@ export default function App() {
         </div>
 
         <div className="mb-4">
-          <button 
-            onClick={handleTriggerNotificationsScan} 
-            className="btn btn-secondary flex-align" 
+          <button
+            onClick={handleTriggerNotificationsScan}
+            className="btn btn-secondary flex-align"
             style={{ width: '100%', fontSize: '0.8rem', padding: '0.5rem' }}
           >
             <RefreshCw size={14} />
@@ -909,7 +909,7 @@ export default function App() {
           </div>
           <button className="chat-close-btn" onClick={() => setChatOpen(false)}>×</button>
         </div>
-        
+
         <div className="chat-messages">
           {chatHistory.map((chat, idx) => (
             <div key={idx} className={`chat-bubble ${chat.sender}`}>
@@ -922,9 +922,9 @@ export default function App() {
         </div>
 
         <form onSubmit={handleChatSend} className="chat-input-bar">
-          <input 
-            type="text" 
-            placeholder="Ask about ideas, stats, in-progress..." 
+          <input
+            type="text"
+            placeholder="Ask about ideas, stats, in-progress..."
             value={chatInput}
             onChange={(e) => setChatInput(e.target.value)}
             className="chat-input"
@@ -943,7 +943,7 @@ export default function App() {
 
       {/* 4. MAIN CENTRAL PANEL ROUTING */}
       <main className="main-content">
-        
+
         {/* TAB: DASHBOARD VIEW (Admin Only) */}
         {activeTab === 'dashboard' && currentUser?.role === 'admin' && !selectedIdeaId && (
           <div>
@@ -954,7 +954,7 @@ export default function App() {
 
             {/* A. Dynamic Stat Cards */}
             <div className="stats-grid" style={{ marginBottom: '1.5rem' }}>
-              <div 
+              <div
                 className={`stat-card glass-panel stat-all ${filterStatus === '' ? 'active-filter' : ''}`}
                 onClick={() => setFilterStatus('')}
                 style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
@@ -962,7 +962,7 @@ export default function App() {
                 <span className="stat-label">Total Ideas</span>
                 <span className="stat-val">{stats.total || 0}</span>
               </div>
-              <div 
+              <div
                 className={`stat-card glass-panel stat-new ${filterStatus === 'New / Submitted' ? 'active-filter' : ''}`}
                 onClick={() => setFilterStatus('New / Submitted')}
                 style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
@@ -970,7 +970,7 @@ export default function App() {
                 <span className="stat-label">New / Submitted</span>
                 <span className="stat-val">{stats.new || 0}</span>
               </div>
-              <div 
+              <div
                 className={`stat-card glass-panel stat-review ${filterStatus === 'Under Review' ? 'active-filter' : ''}`}
                 onClick={() => setFilterStatus('Under Review')}
                 style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
@@ -978,7 +978,7 @@ export default function App() {
                 <span className="stat-label">Under Review</span>
                 <span className="stat-val">{stats.review || 0}</span>
               </div>
-              <div 
+              <div
                 className={`stat-card glass-panel stat-progress ${filterStatus === 'In Progress' ? 'active-filter' : ''}`}
                 onClick={() => setFilterStatus('In Progress')}
                 style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
@@ -986,7 +986,7 @@ export default function App() {
                 <span className="stat-label">In Progress</span>
                 <span className="stat-val">{stats.progress || 0}</span>
               </div>
-              <div 
+              <div
                 className={`stat-card glass-panel stat-approved ${filterStatus === 'Approved' ? 'active-filter' : ''}`}
                 onClick={() => setFilterStatus('Approved')}
                 style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
@@ -994,7 +994,7 @@ export default function App() {
                 <span className="stat-label">Approved</span>
                 <span className="stat-val">{stats.approved || 0}</span>
               </div>
-              <div 
+              <div
                 className={`stat-card glass-panel stat-completed ${filterStatus === 'Completed' ? 'active-filter' : ''}`}
                 onClick={() => setFilterStatus('Completed')}
                 style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
@@ -1002,7 +1002,7 @@ export default function App() {
                 <span className="stat-label">Completed</span>
                 <span className="stat-val">{stats.completed || 0}</span>
               </div>
-              <div 
+              <div
                 className={`stat-card glass-panel stat-hold ${filterStatus === 'On Hold' ? 'active-filter' : ''}`}
                 onClick={() => setFilterStatus('On Hold')}
                 style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
@@ -1010,7 +1010,7 @@ export default function App() {
                 <span className="stat-label">On Hold</span>
                 <span className="stat-val">{stats.on_hold || 0}</span>
               </div>
-              <div 
+              <div
                 className={`stat-card glass-panel stat-duplicate ${filterStatus === 'Duplicate' ? 'active-filter' : ''}`}
                 onClick={() => setFilterStatus('Duplicate')}
                 style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
@@ -1018,7 +1018,7 @@ export default function App() {
                 <span className="stat-label">Duplicate</span>
                 <span className="stat-val">{stats.duplicate || 0}</span>
               </div>
-              <div 
+              <div
                 className={`stat-card glass-panel stat-incorrect ${filterStatus === 'Incorrect Categorization' ? 'active-filter' : ''}`}
                 onClick={() => setFilterStatus('Incorrect Categorization')}
                 style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
@@ -1033,16 +1033,16 @@ export default function App() {
               <div className="filter-panel">
                 <div className="filter-input flex-align" style={{ background: 'rgba(3, 7, 18, 0.4)', borderRadius: '0.75rem', paddingLeft: '1rem', border: '1px solid var(--glass-border)' }}>
                   <Search size={16} className="text-muted" />
-                  <input 
-                    type="text" 
-                    placeholder="Search keywords..." 
-                    value={filterSearch} 
+                  <input
+                    type="text"
+                    placeholder="Search keywords..."
+                    value={filterSearch}
                     onChange={(e) => setFilterSearch(e.target.value)}
                     style={{ border: 'none', background: 'none', width: '100%' }}
                   />
                 </div>
 
-                <select 
+                <select
                   className="filter-select"
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value)}
@@ -1059,7 +1059,7 @@ export default function App() {
                   <option value="Incorrect Categorization">Incorrect Categorization</option>
                 </select>
 
-                <select 
+                <select
                   className="filter-select"
                   value={filterCategory}
                   onChange={(e) => setFilterCategory(e.target.value)}
@@ -1071,9 +1071,9 @@ export default function App() {
                   <option value="General">General</option>
                 </select>
 
-                <input 
-                  type="text" 
-                  placeholder="Owner Employee ID..." 
+                <input
+                  type="text"
+                  placeholder="Owner Employee ID..."
                   className="filter-select"
                   value={filterOwner}
                   onChange={(e) => setFilterOwner(e.target.value)}
@@ -1112,9 +1112,9 @@ export default function App() {
                         if (idea.status === 'Incorrect Categorization') badgeClass = 'incorrect';
 
                         return (
-                          <tr 
-                            key={idea.id} 
-                            style={{ cursor: 'pointer' }} 
+                          <tr
+                            key={idea.id}
+                            style={{ cursor: 'pointer' }}
                             onClick={() => { setSelectedIdeaId(idea.id); setActiveTab('detail'); }}
                           >
                             <td>
@@ -1157,16 +1157,16 @@ export default function App() {
               <div className="filter-panel">
                 <div className="filter-input flex-align" style={{ background: 'rgba(3, 7, 18, 0.4)', borderRadius: '0.75rem', paddingLeft: '1rem', border: '1px solid var(--glass-border)' }}>
                   <Search size={16} className="text-muted" />
-                  <input 
-                    type="text" 
-                    placeholder="Search keywords..." 
-                    value={filterSearch} 
+                  <input
+                    type="text"
+                    placeholder="Search keywords..."
+                    value={filterSearch}
                     onChange={(e) => setFilterSearch(e.target.value)}
                     style={{ border: 'none', background: 'none', width: '100%' }}
                   />
                 </div>
 
-                <select 
+                <select
                   className="filter-select"
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value)}
@@ -1183,7 +1183,7 @@ export default function App() {
                   <option value="Incorrect Categorization">Incorrect Categorization</option>
                 </select>
 
-                <select 
+                <select
                   className="filter-select"
                   value={filterCategory}
                   onChange={(e) => setFilterCategory(e.target.value)}
@@ -1224,9 +1224,9 @@ export default function App() {
                         if (idea.status === 'On Hold') badgeClass = 'hold';
 
                         return (
-                          <tr 
-                            key={idea.id} 
-                            style={{ cursor: 'pointer' }} 
+                          <tr
+                            key={idea.id}
+                            style={{ cursor: 'pointer' }}
                             onClick={() => { setSelectedIdeaId(idea.id); setActiveTab('detail'); }}
                           >
                             <td>
@@ -1409,11 +1409,11 @@ export default function App() {
                         Category: <span style={{ fontWeight: 600 }}>{match.category}</span> | Status: <span style={{ fontWeight: 600, color: '#f87171' }}>{match.status}</span>
                       </p>
                       <p style={{ fontSize: '0.85rem', fontStyle: 'italic', color: 'var(--text-muted)' }}>"{match.abstract}"</p>
-                      
+
                       <div className="mt-4">
-                        <button 
+                        <button
                           onClick={() => { setSelectedIdeaId(match.id); setActiveTab('detail'); setDuplicateWarning(null); }}
-                          className="btn btn-secondary flex-align" 
+                          className="btn btn-secondary flex-align"
                           style={{ fontSize: '0.75rem', padding: '0.35rem 0.75rem' }}
                         >
                           <Users size={12} />
@@ -1438,15 +1438,15 @@ export default function App() {
                 </div>
 
                 <div className="button-row">
-                  <button 
-                    onClick={() => handleIdeaSubmit(null, true)} 
-                    className="btn btn-danger flex-align" 
+                  <button
+                    onClick={() => handleIdeaSubmit(null, true)}
+                    className="btn btn-danger flex-align"
                     disabled={!formJustification.trim()}
                     style={!formJustification.trim() ? { opacity: 0.5, cursor: 'not-allowed' } : {}}
                   >
                     <span>Force Submit Anyway</span>
                   </button>
-                  
+
                   <button onClick={() => setDuplicateWarning(null)} className="btn btn-secondary">
                     <span>Go Back & Revise Abstract</span>
                   </button>
@@ -1458,9 +1458,9 @@ export default function App() {
               <form onSubmit={handleIdeaSubmit} className="glass-panel">
                 <div className="form-group">
                   <label>Title / Short Abstract</label>
-                  <input 
-                    type="text" 
-                    placeholder="E.g., Automated Client Onboarding Pipeline" 
+                  <input
+                    type="text"
+                    placeholder="E.g., Automated Client Onboarding Pipeline"
                     value={formTitle}
                     onChange={(e) => setFormTitle(e.target.value)}
                     required
@@ -1469,9 +1469,9 @@ export default function App() {
 
                 <div className="form-group">
                   <label>Abstract Summary (1-2 sentences)</label>
-                  <input 
-                    type="text" 
-                    placeholder="Brief description summarizing key innovation goals..." 
+                  <input
+                    type="text"
+                    placeholder="Brief description summarizing key innovation goals..."
                     value={formAbstract}
                     onChange={(e) => setFormAbstract(e.target.value)}
                     required
@@ -1480,9 +1480,9 @@ export default function App() {
 
                 <div className="form-group">
                   <label>Detailed Idea Description</label>
-                  <textarea 
+                  <textarea
                     rows={6}
-                    placeholder="Deeply explain the technical workflows, problem statements, expected gains, and resources needed..." 
+                    placeholder="Deeply explain the technical workflows, problem statements, expected gains, and resources needed..."
                     value={formDesc}
                     onChange={(e) => setFormDesc(e.target.value)}
                     required
@@ -1510,9 +1510,9 @@ export default function App() {
                 {formContribution === 'Team' && (
                   <div className="form-group" style={{ animation: 'fadeIn 0.3s ease-out' }}>
                     <label>Team Name</label>
-                    <input 
-                      type="text" 
-                      placeholder="E.g., Squad Orion Cloud Integration" 
+                    <input
+                      type="text"
+                      placeholder="E.g., Squad Orion Cloud Integration"
                       value={formTeamName}
                       onChange={(e) => setFormTeamName(e.target.value)}
                       required
@@ -1535,7 +1535,7 @@ export default function App() {
                     <PlusCircle size={16} />
                     <span>Verify & Submit Idea</span>
                   </button>
-                  
+
                   <button type="button" onClick={() => { setActiveTab(currentUser?.role === 'admin' ? 'dashboard' : (currentUser?.role === 'reviewer' ? 'reviewer' : 'my_ideas')); }} className="btn btn-secondary">
                     <span>Cancel</span>
                   </button>
@@ -1553,21 +1553,97 @@ export default function App() {
               <p className="page-subtitle">Review new employee innovations, transition status, and assign tasks.</p>
             </div>
 
+            {/* A. Dynamic Stat Cards */}
+            <div className="stats-grid" style={{ marginBottom: '1.5rem' }}>
+              <div
+                className={`stat-card glass-panel stat-all ${filterStatus === '' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
+                <span className="stat-label">Total Assigned Ideas</span>
+                <span className="stat-val">{stats.total || 0}</span>
+              </div>
+              <div
+                className={`stat-card glass-panel stat-new ${filterStatus === 'New / Submitted' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('New / Submitted')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
+                <span className="stat-label">New / Submitted</span>
+                <span className="stat-val">{stats.new || 0}</span>
+              </div>
+              <div
+                className={`stat-card glass-panel stat-review ${filterStatus === 'Under Review' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('Under Review')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
+                <span className="stat-label">Under Review</span>
+                <span className="stat-val">{stats.review || 0}</span>
+              </div>
+              <div
+                className={`stat-card glass-panel stat-progress ${filterStatus === 'In Progress' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('In Progress')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
+                <span className="stat-label">In Progress</span>
+                <span className="stat-val">{stats.progress || 0}</span>
+              </div>
+              <div
+                className={`stat-card glass-panel stat-approved ${filterStatus === 'Approved' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('Approved')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
+                <span className="stat-label">Approved</span>
+                <span className="stat-val">{stats.approved || 0}</span>
+              </div>
+              <div
+                className={`stat-card glass-panel stat-completed ${filterStatus === 'Completed' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('Completed')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
+                <span className="stat-label">Completed</span>
+                <span className="stat-val">{stats.completed || 0}</span>
+              </div>
+              <div
+                className={`stat-card glass-panel stat-hold ${filterStatus === 'On Hold' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('On Hold')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
+                <span className="stat-label">On Hold</span>
+                <span className="stat-val">{stats.on_hold || 0}</span>
+              </div>
+              <div
+                className={`stat-card glass-panel stat-duplicate ${filterStatus === 'Duplicate' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('Duplicate')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
+                <span className="stat-label">Duplicate</span>
+                <span className="stat-val">{stats.duplicate || 0}</span>
+              </div>
+              <div
+                className={`stat-card glass-panel stat-incorrect ${filterStatus === 'Incorrect Categorization' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('Incorrect Categorization')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
+                <span className="stat-label">Incorrect Focus</span>
+                <span className="stat-val">{stats.incorrect_categorization || 0}</span>
+              </div>
+            </div>
+
             {/* B. Filters Console */}
             <div className="glass-panel" style={{ padding: '1.25rem 1.5rem', marginBottom: '1.5rem' }}>
               <div className="filter-panel">
                 <div className="filter-input flex-align" style={{ background: 'rgba(3, 7, 18, 0.4)', borderRadius: '0.75rem', paddingLeft: '1rem', border: '1px solid var(--glass-border)', flex: 1 }}>
                   <Search size={16} className="text-muted" />
-                  <input 
-                    type="text" 
-                    placeholder="Search keywords..." 
-                    value={filterSearch} 
+                  <input
+                    type="text"
+                    placeholder="Search keywords..."
+                    value={filterSearch}
                     onChange={(e) => setFilterSearch(e.target.value)}
                     style={{ border: 'none', background: 'none', width: '100%' }}
                   />
                 </div>
 
-                <select 
+                <select
                   className="filter-select"
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value)}
@@ -1605,40 +1681,39 @@ export default function App() {
                     </thead>
                     <tbody>
                       {ideas.map((idea) => (
-                          <tr key={idea.id}>
-                            <td>
-                              <div style={{ fontWeight: 700 }}>{idea.title}</div>
-                              <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>{idea.abstract}</div>
-                            </td>
-                            <td>
-                              <span className="text-muted" style={{ fontStyle: 'italic', fontSize: '0.85rem' }}>Anonymous Creator</span>
-                            </td>
-                            <td>
-                              <span className={`status-badge ${
-                                idea.status === 'New / Submitted' ? 'new' :
+                        <tr key={idea.id}>
+                          <td>
+                            <div style={{ fontWeight: 700 }}>{idea.title}</div>
+                            <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>{idea.abstract}</div>
+                          </td>
+                          <td>
+                            <span className="text-muted" style={{ fontStyle: 'italic', fontSize: '0.85rem' }}>Anonymous Creator</span>
+                          </td>
+                          <td>
+                            <span className={`status-badge ${idea.status === 'New / Submitted' ? 'new' :
                                 idea.status === 'Under Review' ? 'review' :
-                                idea.status === 'Approved' ? 'approved' :
-                                idea.status === 'Rejected' ? 'rejected' :
-                                idea.status === 'In Progress' ? 'progress' :
-                                idea.status === 'Completed' ? 'completed' :
-                                idea.status === 'On Hold' ? 'hold' :
-                                idea.status === 'Duplicate' ? 'duplicate' :
-                                idea.status === 'Incorrect Categorization' ? 'incorrect' : 'hold'
+                                  idea.status === 'Approved' ? 'approved' :
+                                    idea.status === 'Rejected' ? 'rejected' :
+                                      idea.status === 'In Progress' ? 'progress' :
+                                        idea.status === 'Completed' ? 'completed' :
+                                          idea.status === 'On Hold' ? 'hold' :
+                                            idea.status === 'Duplicate' ? 'duplicate' :
+                                              idea.status === 'Incorrect Categorization' ? 'incorrect' : 'hold'
                               }`}>
-                                {idea.status}
-                              </span>
-                            </td>
-                            <td><span className="tag-chip">{idea.domain_tag}</span></td>
-                            <td>
-                              <button 
-                                onClick={() => { setSelectedIdeaId(idea.id); setActiveTab('detail'); }}
-                                className="btn btn-secondary flex-align"
-                                style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}
-                              >
-                                <span>Inspect & Audit</span>
-                              </button>
-                            </td>
-                          </tr>
+                              {idea.status}
+                            </span>
+                          </td>
+                          <td><span className="tag-chip">{idea.domain_tag}</span></td>
+                          <td>
+                            <button
+                              onClick={() => { setSelectedIdeaId(idea.id); setActiveTab('detail'); }}
+                              className="btn btn-secondary flex-align"
+                              style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}
+                            >
+                              <span>Inspect & Audit</span>
+                            </button>
+                          </td>
+                        </tr>
                       ))}
                     </tbody>
                   </table>
@@ -1666,9 +1741,9 @@ export default function App() {
             <form onSubmit={handleAbstractSubmit} className="glass-panel">
               <div className="form-group">
                 <label>Select Approved Idea</label>
-                <select 
-                  value={abstractIdeaId} 
-                  onChange={(e) => setAbstractIdeaId(e.target.value)} 
+                <select
+                  value={abstractIdeaId}
+                  onChange={(e) => setAbstractIdeaId(e.target.value)}
                   required
                 >
                   <option value="">-- Choose an Approved Idea --</option>
@@ -1690,8 +1765,8 @@ export default function App() {
 
               <div className="form-group">
                 <label>Mock Document Upload (Select File)</label>
-                <select 
-                  value={abstractFileName} 
+                <select
+                  value={abstractFileName}
                   onChange={(e) => setAbstractFileName(e.target.value)}
                   required
                 >
@@ -1703,8 +1778,8 @@ export default function App() {
               </div>
 
               <div className="button-row">
-                <button 
-                  type="submit" 
+                <button
+                  type="submit"
                   className="btn btn-primary flex-align"
                   disabled={!abstractIdeaId || !abstractFileName}
                   style={(!abstractIdeaId || !abstractFileName) ? { opacity: 0.5, cursor: 'not-allowed' } : {}}
@@ -1712,7 +1787,7 @@ export default function App() {
                   <PlusCircle size={16} />
                   <span>Submit Abstract File</span>
                 </button>
-                
+
                 <button type="button" onClick={() => { setActiveTab(currentUser?.role === 'admin' ? 'dashboard' : (currentUser?.role === 'reviewer' ? 'reviewer' : 'my_ideas')); }} className="btn btn-secondary">
                   <span>Cancel</span>
                 </button>
@@ -1724,9 +1799,9 @@ export default function App() {
         {/* TAB: IDEA DETAIL PAGE */}
         {activeTab === 'detail' && ideaDetail && (
           <div style={{ maxWidth: '900px', margin: '0 auto' }}>
-            
-            <button 
-              onClick={() => { setActiveTab(currentUser?.role === 'admin' ? 'dashboard' : (currentUser?.role === 'reviewer' ? 'reviewer' : 'my_ideas')); setSelectedIdeaId(null); }} 
+
+            <button
+              onClick={() => { setActiveTab(currentUser?.role === 'admin' ? 'dashboard' : (currentUser?.role === 'reviewer' ? 'reviewer' : 'my_ideas')); setSelectedIdeaId(null); }}
               className="btn btn-secondary flex-align mb-4"
               style={{ fontSize: '0.85rem', padding: '0.5rem 1rem' }}
             >
@@ -1741,19 +1816,18 @@ export default function App() {
                   <span className="tag-chip" style={{ fontSize: '0.85rem', padding: '0.25rem 0.75rem', background: 'rgba(139, 92, 246, 0.15)', borderColor: 'rgba(139, 92, 246, 0.35)', color: 'var(--primary)' }}>Focus: {ideaDetail.domain_tag}</span>
                   <span className="tag-chip" style={{ fontSize: '0.85rem', padding: '0.25rem 0.75rem' }}>Category: {ideaDetail.category}</span>
                 </div>
-                
+
                 {/* Dynamically Styled Badge */}
-                <span className={`status-badge ${
-                  ideaDetail.status === 'New / Submitted' ? 'new' :
-                  ideaDetail.status === 'Under Review' ? 'review' :
-                  ideaDetail.status === 'Approved' ? 'approved' :
-                  ideaDetail.status === 'Rejected' ? 'rejected' :
-                  ideaDetail.status === 'In Progress' ? 'progress' :
-                  ideaDetail.status === 'Completed' ? 'completed' :
-                  ideaDetail.status === 'On Hold' ? 'hold' :
-                  ideaDetail.status === 'Duplicate' ? 'duplicate' :
-                  ideaDetail.status === 'Incorrect Categorization' ? 'incorrect' : 'hold'
-                }`} style={{ fontSize: '0.9rem', padding: '0.35rem 1rem' }}>
+                <span className={`status-badge ${ideaDetail.status === 'New / Submitted' ? 'new' :
+                    ideaDetail.status === 'Under Review' ? 'review' :
+                      ideaDetail.status === 'Approved' ? 'approved' :
+                        ideaDetail.status === 'Rejected' ? 'rejected' :
+                          ideaDetail.status === 'In Progress' ? 'progress' :
+                            ideaDetail.status === 'Completed' ? 'completed' :
+                              ideaDetail.status === 'On Hold' ? 'hold' :
+                                ideaDetail.status === 'Duplicate' ? 'duplicate' :
+                                  ideaDetail.status === 'Incorrect Categorization' ? 'incorrect' : 'hold'
+                  }`} style={{ fontSize: '0.9rem', padding: '0.35rem 1rem' }}>
                   {ideaDetail.status}
                 </span>
               </div>
@@ -1805,10 +1879,10 @@ export default function App() {
                     <form onSubmit={handleCollaborationRequest} className="glass-panel" style={{ marginTop: '1rem', background: 'rgba(255,255,255,0.01)' }}>
                       <div className="form-group">
                         <label>Collaboration Message</label>
-                        <textarea 
-                          rows={3} 
-                          placeholder="Draft a brief intro explaining what expertise you bring to this innovation area..." 
-                          value={collabMessage} 
+                        <textarea
+                          rows={3}
+                          placeholder="Draft a brief intro explaining what expertise you bring to this innovation area..."
+                          value={collabMessage}
                           onChange={(e) => setCollabMessage(e.target.value)}
                           required
                         />
@@ -1839,11 +1913,10 @@ export default function App() {
                     Submitted at: {new Date(ideaDetail.abstract_relation.submitted_at).toLocaleString()}
                   </p>
                   <p style={{ marginTop: '0.5rem', fontSize: '0.9rem' }}>
-                    Verification Audit Status: 
-                    <span className={`status-badge ${
-                      ideaDetail.abstract_relation.status === 'Pending' ? 'review' :
-                      ideaDetail.abstract_relation.status === 'Approved' ? 'approved' : 'rejected'
-                    }`} style={{ marginLeft: '0.5rem' }}>
+                    Verification Audit Status:
+                    <span className={`status-badge ${ideaDetail.abstract_relation.status === 'Pending' ? 'review' :
+                        ideaDetail.abstract_relation.status === 'Approved' ? 'approved' : 'rejected'
+                      }`} style={{ marginLeft: '0.5rem' }}>
                       {ideaDetail.abstract_relation.status}
                     </span>
                   </p>
@@ -1859,9 +1932,9 @@ export default function App() {
                   <div style={{ marginTop: '1rem', borderTop: '1px solid var(--glass-border)', paddingTop: '1rem' }}>
                     <h4 style={{ fontSize: '0.95rem', fontWeight: 600, marginBottom: '0.5rem' }}>Audit Submitted Abstract</h4>
                     <div className="form-group">
-                      <textarea 
-                        rows={2} 
-                        placeholder="Provide abstract feedback or rejection reason..." 
+                      <textarea
+                        rows={2}
+                        placeholder="Provide abstract feedback or rejection reason..."
                         value={abstractReviewFeedback}
                         onChange={(e) => setAbstractReviewFeedback(e.target.value)}
                       />
@@ -1891,9 +1964,9 @@ export default function App() {
 
                 <div className="form-group">
                   <label>Audit Feedback / Decisions notes</label>
-                  <textarea 
-                    rows={3} 
-                    placeholder="Input reasoning for approving, rejecting, or requesting modifications..." 
+                  <textarea
+                    rows={3}
+                    placeholder="Input reasoning for approving, rejecting, or requesting modifications..."
                     value={reviewerFeedback}
                     onChange={(e) => setReviewerFeedback(e.target.value)}
                   />
@@ -1904,12 +1977,12 @@ export default function App() {
                     <Clock size={14} className="text-review" />
                     <span>Under Review</span>
                   </button>
-                  
+
                   <button onClick={() => handleStatusTransition('Approved')} className="btn btn-secondary flex-align">
                     <CheckCircle size={14} className="text-success" />
                     <span>Approve</span>
                   </button>
-                  
+
                   <button onClick={() => handleStatusTransition('In Progress')} className="btn btn-secondary flex-align">
                     <RefreshCw size={14} className="text-success" />
                     <span>Set In Progress</span>
@@ -1929,7 +2002,7 @@ export default function App() {
                     <Copy size={14} style={{ color: '#f87171' }} />
                     <span>Mark Duplicate</span>
                   </button>
-                  
+
                   <button onClick={() => handleStatusTransition('Rejected')} className="btn btn-danger flex-align">
                     <XCircle size={14} />
                     <span>Reject</span>
@@ -1977,7 +2050,7 @@ export default function App() {
 
             {/* C. History Audit Timeline & Comments Feed */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '2rem' }}>
-              
+
               {/* Timeline segment */}
               <div className="glass-panel">
                 <h3 className="font-bold flex-align" style={{ borderBottom: '1px solid var(--glass-border)', paddingBottom: '0.75rem' }}>
@@ -2016,12 +2089,12 @@ export default function App() {
 
                 <form onSubmit={handleAddComment} className="mt-4 mb-4">
                   <div className="form-group">
-                    <input 
-                      type="text" 
-                      placeholder="Write comment or notes..." 
-                      value={newComment} 
-                      onChange={(e) => setNewComment(e.target.value)} 
-                      required 
+                    <input
+                      type="text"
+                      placeholder="Write comment or notes..."
+                      value={newComment}
+                      onChange={(e) => setNewComment(e.target.value)}
+                      required
                     />
                   </div>
                   <button type="submit" className="btn btn-secondary flex-align" style={{ width: '100%', fontSize: '0.85rem' }}>

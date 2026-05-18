@@ -306,6 +306,17 @@ body {
 .stat-card.stat-duplicate::before { background: var(--status-duplicate-txt); }
 .stat-card.stat-incorrect::before { background: var(--status-incorrect-txt); }
 
+.stat-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.active-filter {
+  background: rgba(139, 92, 246, 0.08) !important;
+  border-color: rgba(139, 92, 246, 0.5) !important;
+  box-shadow: 0 0 15px rgba(139, 92, 246, 0.15) !important;
+  transform: translateY(-2px);
+}
 .stat-label {
   font-size: 0.8rem;
   font-weight: 600;
