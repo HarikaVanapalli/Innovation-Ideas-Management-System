@@ -16,7 +16,10 @@ class ChatBotAssistant:
         "completed": "Completed",
         "done": "Completed",
         "on hold": "On Hold",
-        "stalled": "In Progress" # We will search for in-progress or check staleness
+        "stalled": "In Progress", # We will search for in-progress or check staleness
+        "duplicate": "Duplicate",
+        "incorrect": "Incorrect Categorization",
+        "incorrect categorization": "Incorrect Categorization"
     }
 
     @classmethod

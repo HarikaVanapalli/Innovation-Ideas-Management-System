@@ -86,6 +86,16 @@ class StaleNotificationService:
         except Exception as e:
             logger.error(f"Error saving in-app notification: {e}")
 
+def log_in_app_alert(idea_id: int, idea_title: str, owner_email: str, message: str):
+    alert = {
+        "timestamp": datetime.datetime.utcnow().isoformat(),
+        "idea_id": idea_id,
+        "idea_title": idea_title,
+        "owner_email": owner_email,
+        "message": message
+    }
+    StaleNotificationService.save_in_app_notification(alert)
+
     @classmethod
     def get_in_app_notifications(cls) -> List[Dict[str, Any]]:
         """Reads and formats the notifications log for REST API rendering."""

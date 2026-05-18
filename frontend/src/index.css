@@ -48,6 +48,14 @@
   --status-hold-txt: #cbd5e1;
   --status-hold-border: rgba(100, 116, 139, 0.25);
 
+  --status-duplicate-bg: rgba(239, 68, 68, 0.08);
+  --status-duplicate-txt: #f87171;
+  --status-duplicate-border: rgba(239, 68, 68, 0.25);
+
+  --status-incorrect-bg: rgba(217, 70, 239, 0.08);
+  --status-incorrect-txt: #f472b6;
+  --status-incorrect-border: rgba(217, 70, 239, 0.25);
+
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
   --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   --shadow-neon: 0 4px 30px rgba(0, 0, 0, 0.4), 0 0 15px rgba(139, 92, 246, 0.1);
@@ -294,6 +302,9 @@ body {
 .stat-card.stat-progress::before { background: var(--status-progress-txt); }
 .stat-card.stat-approved::before { background: var(--status-approved-txt); }
 .stat-card.stat-completed::before { background: var(--status-completed-txt); }
+.stat-card.stat-hold::before { background: var(--status-hold-txt); }
+.stat-card.stat-duplicate::before { background: var(--status-duplicate-txt); }
+.stat-card.stat-incorrect::before { background: var(--status-incorrect-txt); }
 
 .stat-label {
   font-size: 0.8rem;
@@ -504,6 +515,18 @@ tr:hover td {
   background: var(--status-hold-bg);
   color: var(--status-hold-txt);
   border-color: var(--status-hold-border);
+}
+
+.status-badge.duplicate {
+  background: var(--status-duplicate-bg);
+  color: var(--status-duplicate-txt);
+  border-color: var(--status-duplicate-border);
+}
+
+.status-badge.incorrect {
+  background: var(--status-incorrect-bg);
+  color: var(--status-incorrect-txt);
+  border-color: var(--status-incorrect-border);
 }
 
 .tag-chip {

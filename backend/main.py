@@ -9,7 +9,7 @@ from typing import Optional, List, Dict, Any
 from .database import init_db, get_db, UserModel, IdeaModel, StatusHistoryModel, CommentModel, AbstractModel
 from .similarity import TextSimilarityEngine
 from .chatbot import ChatBotAssistant
-from .notifications import StaleNotificationService, start_scheduler
+from .notifications import StaleNotificationService, start_scheduler, log_in_app_alert
 
 # Create FastAPI instance with elegant metadata
 app = FastAPI(
@@ -65,6 +65,7 @@ class StatusUpdate(BaseModel):
     new_status: str
     changed_by: str
     feedback: Optional[str] = None
+    new_domain_tag: Optional[str] = None
 
 class CommentCreate(BaseModel):
     author_id: str
@@ -363,11 +364,22 @@ def list_ideas(
     return results
 
 @app.get("/api/ideas/stats")
-def get_stats(db: Session = Depends(get_db)):
+def get_stats(
+    reviewer_id: Optional[str] = None,
+    role: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
     """
     High-level counter aggregations for dashboard widgets.
     """
-    ideas = db.query(IdeaModel).all()
+    query = db.query(IdeaModel)
+    
+    if role == "reviewer" and reviewer_id:
+        reviewer = db.query(UserModel).filter(UserModel.employee_id == reviewer_id).first()
+        if reviewer:
+            query = query.filter(IdeaModel.domain_tag == reviewer.domain)
+            
+    ideas = query.all()
     
     total = len(ideas)
     statuses = {
@@ -377,7 +389,9 @@ def get_stats(db: Session = Depends(get_db)):
         "Rejected": 0,
         "In Progress": 0,
         "Completed": 0,
-        "On Hold": 0
+        "On Hold": 0,
+        "Duplicate": 0,
+        "Incorrect Categorization": 0
     }
     
     for idea in ideas:
@@ -392,7 +406,9 @@ def get_stats(db: Session = Depends(get_db)):
         "rejected": statuses["Rejected"],
         "progress": statuses["In Progress"],
         "completed": statuses["Completed"],
-        "on_hold": statuses["On Hold"]
+        "on_hold": statuses["On Hold"],
+        "duplicate": statuses["Duplicate"],
+        "incorrect_categorization": statuses["Incorrect Categorization"]
     }
 
 @app.get("/api/ideas/{idea_id}")
@@ -529,23 +545,41 @@ def update_idea_status(idea_id: int, payload: StatusUpdate, db: Session = Depend
         raise HTTPException(status_code=404, detail="Idea not found")
 
     old_status = idea.status
+    old_domain = idea.domain_tag
     idea.status = payload.new_status
     idea.updated_at = datetime.datetime.utcnow()
     
-    # If a reviewer updates it, register them as the reviewer
-    changer = db.query(UserModel).filter(UserModel.employee_id == payload.changed_by).first()
-    if changer and changer.role in ["reviewer", "admin"]:
-        idea.reviewer_id = payload.changed_by
+    # Check if this is an "Incorrect Categorization" re-routing
+    if payload.new_status == "Incorrect Categorization" and payload.new_domain_tag:
+        idea.domain_tag = payload.new_domain_tag
+        # Auto-route matching reviewer of the new domain competency
+        new_reviewer = db.query(UserModel).filter(
+            UserModel.role == "reviewer",
+            UserModel.domain == payload.new_domain_tag
+        ).first()
+        idea.reviewer_id = new_reviewer.employee_id if new_reviewer else None
+    else:
+        # If a reviewer updates it, register them as the reviewer
+        changer = db.query(UserModel).filter(UserModel.employee_id == payload.changed_by).first()
+        if changer and changer.role in ["reviewer", "admin"]:
+            idea.reviewer_id = payload.changed_by
 
     db.commit()
 
     # Log status history entry
+    hist_feedback = payload.feedback
+    if not hist_feedback:
+        if payload.new_status == "Incorrect Categorization" and payload.new_domain_tag:
+            hist_feedback = f"Incorrect categorization detected. Domain focus re-routed from {old_domain} to {payload.new_domain_tag}."
+        else:
+            hist_feedback = f"Status shifted from {old_status} to {payload.new_status}."
+
     history_log = StatusHistoryModel(
         idea_id=idea.id,
         old_status=old_status,
         new_status=payload.new_status,
         changed_by=payload.changed_by,
-        feedback=payload.feedback or f"Status shifted from {old_status} to {payload.new_status}.",
+        feedback=hist_feedback,
         created_at=datetime.datetime.utcnow()
     )
     db.add(history_log)
@@ -567,6 +601,13 @@ def update_idea_status(idea_id: int, payload: StatusUpdate, db: Session = Depend
                 idea_title=idea.title,
                 owner_email=owner.email,
                 message=f"Your idea was rejected. Reason: {payload.feedback or 'No justification provided.'}"
+            )
+        elif payload.new_status == "Incorrect Categorization":
+            log_in_app_alert(
+                idea_id=idea.id,
+                idea_title=idea.title,
+                owner_email=owner.email,
+                message=f"Your idea was marked as Incorrect Categorization and re-routed to the {payload.new_domain_tag} domain. Reason: {payload.feedback or 'No explanation provided.'}"
             )
 
     return {

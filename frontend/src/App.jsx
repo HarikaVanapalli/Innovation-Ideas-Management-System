@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Lightbulb, LayoutDashboard, PlusCircle, ShieldAlert, Bell, 
   MessageSquareCode, LogOut, User, Search, Filter, Calendar, 
-  ArrowLeft, CheckCircle, XCircle, Clock, Users, Send, AlertTriangle, RefreshCw,
+  ArrowLeft, CheckCircle, XCircle, Clock, Users, Send, AlertTriangle, RefreshCw, Copy,
   Lock, Unlock
 } from 'lucide-react';
 
@@ -42,7 +42,7 @@ export default function App() {
   
   // --- DATA STATES ---
   const [ideas, setIdeas] = useState([]);
-  const [stats, setStats] = useState({ total: 0, new: 0, review: 0, approved: 0, rejected: 0, progress: 0, completed: 0, on_hold: 0 });
+  const [stats, setStats] = useState({ total: 0, new: 0, review: 0, approved: 0, rejected: 0, progress: 0, completed: 0, on_hold: 0, duplicate: 0, incorrect_categorization: 0 });
   const [notifications, setNotifications] = useState([]);
   const [ideaDetail, setIdeaDetail] = useState(null);
 
@@ -66,6 +66,7 @@ export default function App() {
   const [abstractIdeaId, setAbstractIdeaId] = useState('');
   const [abstractFileName, setAbstractFileName] = useState('');
   const [abstractFeedbackMessage, setAbstractFeedbackMessage] = useState('');
+  const [selectedCorrectDomain, setSelectedCorrectDomain] = useState('');
   const [abstractReviewFeedback, setAbstractReviewFeedback] = useState('');
   
   // Duplicate check warning state
@@ -489,7 +490,7 @@ export default function App() {
   };
 
   // Reviewer: Update status and add audit log entry
-  const handleStatusTransition = async (newStatus) => {
+  const handleStatusTransition = async (newStatus, newDomainTag = null) => {
     if (!selectedIdeaId) return;
 
     try {
@@ -499,13 +500,21 @@ export default function App() {
         body: JSON.stringify({
           new_status: newStatus,
           changed_by: currentUser.employee_id,
-          feedback: reviewerFeedback || undefined
+          feedback: reviewerFeedback || undefined,
+          new_domain_tag: newDomainTag || undefined
         })
       });
 
       if (res.ok) {
         setReviewerFeedback('');
-        fetchIdeaDetail(selectedIdeaId);
+        setSelectedCorrectDomain('');
+        if (newStatus === 'Incorrect Categorization') {
+          alert(`Idea successfully marked as Incorrect Categorization and routed to the ${newDomainTag} domain!`);
+          setSelectedIdeaId(null);
+          setActiveTab(currentUser?.role === 'reviewer' ? 'reviewer' : 'dashboard');
+        } else {
+          fetchIdeaDetail(selectedIdeaId);
+        }
         fetchIdeasAndStats();
       }
     } catch (err) {
@@ -944,30 +953,78 @@ export default function App() {
             </div>
 
             {/* A. Dynamic Stat Cards */}
-            <div className="stats-grid">
-              <div className="stat-card glass-panel stat-all">
+            <div className="stats-grid" style={{ marginBottom: '1.5rem' }}>
+              <div 
+                className={`stat-card glass-panel stat-all ${filterStatus === '' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
                 <span className="stat-label">Total Ideas</span>
-                <span className="stat-val">{stats.total}</span>
+                <span className="stat-val">{stats.total || 0}</span>
               </div>
-              <div className="stat-card glass-panel stat-new">
+              <div 
+                className={`stat-card glass-panel stat-new ${filterStatus === 'New / Submitted' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('New / Submitted')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
                 <span className="stat-label">New / Submitted</span>
-                <span className="stat-val">{stats.new}</span>
+                <span className="stat-val">{stats.new || 0}</span>
               </div>
-              <div className="stat-card glass-panel stat-review">
+              <div 
+                className={`stat-card glass-panel stat-review ${filterStatus === 'Under Review' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('Under Review')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
                 <span className="stat-label">Under Review</span>
-                <span className="stat-val">{stats.review}</span>
+                <span className="stat-val">{stats.review || 0}</span>
               </div>
-              <div className="stat-card glass-panel stat-progress">
+              <div 
+                className={`stat-card glass-panel stat-progress ${filterStatus === 'In Progress' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('In Progress')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
                 <span className="stat-label">In Progress</span>
-                <span className="stat-val">{stats.progress}</span>
+                <span className="stat-val">{stats.progress || 0}</span>
               </div>
-              <div className="stat-card glass-panel stat-approved">
+              <div 
+                className={`stat-card glass-panel stat-approved ${filterStatus === 'Approved' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('Approved')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
                 <span className="stat-label">Approved</span>
-                <span className="stat-val">{stats.approved}</span>
+                <span className="stat-val">{stats.approved || 0}</span>
               </div>
-              <div className="stat-card glass-panel stat-completed">
+              <div 
+                className={`stat-card glass-panel stat-completed ${filterStatus === 'Completed' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('Completed')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
                 <span className="stat-label">Completed</span>
-                <span className="stat-val">{stats.completed}</span>
+                <span className="stat-val">{stats.completed || 0}</span>
+              </div>
+              <div 
+                className={`stat-card glass-panel stat-hold ${filterStatus === 'On Hold' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('On Hold')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
+                <span className="stat-label">On Hold</span>
+                <span className="stat-val">{stats.on_hold || 0}</span>
+              </div>
+              <div 
+                className={`stat-card glass-panel stat-duplicate ${filterStatus === 'Duplicate' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('Duplicate')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
+                <span className="stat-label">Duplicate</span>
+                <span className="stat-val">{stats.duplicate || 0}</span>
+              </div>
+              <div 
+                className={`stat-card glass-panel stat-incorrect ${filterStatus === 'Incorrect Categorization' ? 'active-filter' : ''}`}
+                onClick={() => setFilterStatus('Incorrect Categorization')}
+                style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+              >
+                <span className="stat-label">Incorrect Cat</span>
+                <span className="stat-val">{stats.incorrect_categorization || 0}</span>
               </div>
             </div>
 
@@ -998,6 +1055,8 @@ export default function App() {
                   <option value="In Progress">In Progress</option>
                   <option value="Completed">Completed</option>
                   <option value="On Hold">On Hold</option>
+                  <option value="Duplicate">Duplicate</option>
+                  <option value="Incorrect Categorization">Incorrect Categorization</option>
                 </select>
 
                 <select 
@@ -1035,7 +1094,7 @@ export default function App() {
                         <th>Title / Abstract</th>
                         <th>Owner (ID)</th>
                         <th>Status</th>
-                        <th>Category</th>
+                        <th>Domain Focus</th>
                         <th>Last Update</th>
                       </tr>
                     </thead>
@@ -1049,6 +1108,8 @@ export default function App() {
                         if (idea.status === 'In Progress') badgeClass = 'progress';
                         if (idea.status === 'Completed') badgeClass = 'completed';
                         if (idea.status === 'On Hold') badgeClass = 'hold';
+                        if (idea.status === 'Duplicate') badgeClass = 'duplicate';
+                        if (idea.status === 'Incorrect Categorization') badgeClass = 'incorrect';
 
                         return (
                           <tr 
@@ -1067,7 +1128,7 @@ export default function App() {
                               <span className={`status-badge ${badgeClass}`}>{idea.status}</span>
                             </td>
                             <td>
-                              <span className="tag-chip">{idea.category}</span>
+                              <span className="tag-chip">{idea.domain_tag}</span>
                             </td>
                             <td style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
                               {new Date(idea.updated_at).toLocaleDateString()}
@@ -1118,6 +1179,8 @@ export default function App() {
                   <option value="In Progress">In Progress</option>
                   <option value="Completed">Completed</option>
                   <option value="On Hold">On Hold</option>
+                  <option value="Duplicate">Duplicate</option>
+                  <option value="Incorrect Categorization">Incorrect Categorization</option>
                 </select>
 
                 <select 
@@ -1517,6 +1580,8 @@ export default function App() {
                   <option value="In Progress">In Progress</option>
                   <option value="Completed">Completed</option>
                   <option value="On Hold">On Hold</option>
+                  <option value="Duplicate">Duplicate</option>
+                  <option value="Incorrect Categorization">Incorrect Categorization</option>
                 </select>
               </div>
             </div>
@@ -1534,7 +1599,7 @@ export default function App() {
                         <th>Title / Abstract</th>
                         <th>Owner</th>
                         <th>Current Status</th>
-                        <th>Category</th>
+                        <th>Domain Focus</th>
                         <th>Actions</th>
                       </tr>
                     </thead>
@@ -1555,12 +1620,15 @@ export default function App() {
                                 idea.status === 'Approved' ? 'approved' :
                                 idea.status === 'Rejected' ? 'rejected' :
                                 idea.status === 'In Progress' ? 'progress' :
-                                idea.status === 'Completed' ? 'completed' : 'hold'
+                                idea.status === 'Completed' ? 'completed' :
+                                idea.status === 'On Hold' ? 'hold' :
+                                idea.status === 'Duplicate' ? 'duplicate' :
+                                idea.status === 'Incorrect Categorization' ? 'incorrect' : 'hold'
                               }`}>
                                 {idea.status}
                               </span>
                             </td>
-                            <td><span className="tag-chip">{idea.category}</span></td>
+                            <td><span className="tag-chip">{idea.domain_tag}</span></td>
                             <td>
                               <button 
                                 onClick={() => { setSelectedIdeaId(idea.id); setActiveTab('detail'); }}
@@ -1669,7 +1737,10 @@ export default function App() {
             {/* A. Main Details Panel */}
             <div className="glass-panel">
               <div className="flex-between mb-4">
-                <span className="tag-chip" style={{ fontSize: '0.85rem', padding: '0.25rem 0.75rem' }}>{ideaDetail.category}</span>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <span className="tag-chip" style={{ fontSize: '0.85rem', padding: '0.25rem 0.75rem', background: 'rgba(139, 92, 246, 0.15)', borderColor: 'rgba(139, 92, 246, 0.35)', color: 'var(--primary)' }}>Focus: {ideaDetail.domain_tag}</span>
+                  <span className="tag-chip" style={{ fontSize: '0.85rem', padding: '0.25rem 0.75rem' }}>Category: {ideaDetail.category}</span>
+                </div>
                 
                 {/* Dynamically Styled Badge */}
                 <span className={`status-badge ${
@@ -1678,7 +1749,10 @@ export default function App() {
                   ideaDetail.status === 'Approved' ? 'approved' :
                   ideaDetail.status === 'Rejected' ? 'rejected' :
                   ideaDetail.status === 'In Progress' ? 'progress' :
-                  ideaDetail.status === 'Completed' ? 'completed' : 'hold'
+                  ideaDetail.status === 'Completed' ? 'completed' :
+                  ideaDetail.status === 'On Hold' ? 'hold' :
+                  ideaDetail.status === 'Duplicate' ? 'duplicate' :
+                  ideaDetail.status === 'Incorrect Categorization' ? 'incorrect' : 'hold'
                 }`} style={{ fontSize: '0.9rem', padding: '0.35rem 1rem' }}>
                   {ideaDetail.status}
                 </span>
@@ -1825,7 +1899,7 @@ export default function App() {
                   />
                 </div>
 
-                <div className="button-row" style={{ flexWrap: 'wrap' }}>
+                <div className="button-row" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
                   <button onClick={() => handleStatusTransition('Under Review')} className="btn btn-secondary flex-align">
                     <Clock size={14} className="text-review" />
                     <span>Under Review</span>
@@ -1850,11 +1924,53 @@ export default function App() {
                     <Clock size={14} className="text-muted" />
                     <span>Put On Hold</span>
                   </button>
+
+                  <button onClick={() => handleStatusTransition('Duplicate')} className="btn btn-secondary flex-align">
+                    <Copy size={14} style={{ color: '#f87171' }} />
+                    <span>Mark Duplicate</span>
+                  </button>
                   
                   <button onClick={() => handleStatusTransition('Rejected')} className="btn btn-danger flex-align">
                     <XCircle size={14} />
                     <span>Reject</span>
                   </button>
+                </div>
+
+                <div style={{ marginTop: '1.5rem', borderTop: '1px solid var(--glass-border)', paddingTop: '1.25rem' }}>
+                  <h4 style={{ fontSize: '0.95rem', fontWeight: 600, marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#f472b6' }}>
+                    <AlertTriangle size={15} />
+                    <span>Incorrect Domain Re-routing Gating</span>
+                  </h4>
+                  <div className="filter-panel" style={{ gap: '1rem', alignItems: 'flex-end', marginBottom: 0 }}>
+                    <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
+                      <label>Select Correct Target Reviewer Domain Focus</label>
+                      <select
+                        className="filter-select"
+                        value={selectedCorrectDomain}
+                        onChange={(e) => setSelectedCorrectDomain(e.target.value)}
+                        style={{ width: '100%', marginTop: '0.25rem' }}
+                      >
+                        <option value="">-- Choose Correct Domain Focus --</option>
+                        <option value="DevOps">DevOps Systems</option>
+                        <option value="Pega">Pega Automation</option>
+                        <option value="Data Science">Data Science / ML</option>
+                        <option value="Cloud">Cloud Infrastructure</option>
+                      </select>
+                    </div>
+                    <button
+                      onClick={() => {
+                        if (!selectedCorrectDomain) {
+                          alert("Please select the correct domain focus to re-route!");
+                          return;
+                        }
+                        handleStatusTransition('Incorrect Categorization', selectedCorrectDomain);
+                      }}
+                      className="btn btn-primary"
+                      style={{ height: '42px', padding: '0 1.5rem', background: 'linear-gradient(135deg, #ec4899, #8b5cf6)', border: 'none' }}
+                    >
+                      Re-Route & Submit
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
